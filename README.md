@@ -67,6 +67,6 @@ Test: 1.40 client on a private 1.11 server, map DangerousCrossingLT.
 - On the client, a flag can go into a player for a short time before the server bounce arrives.
 - A client without SkiFix140 can show a short stop, or a flag warp, before the server corrects it.
 - A stock server records one "unknown command" line when a SkiFix140 client connects.
-- We did not test other maps, vehicles or player feel.
+- We tested only DangerousCrossingLT and IceDaggerLT. We did not test vehicles or player feel.
 
 Details: [docs/FINDINGS.md](docs/FINDINGS.md).

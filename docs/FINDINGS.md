@@ -218,8 +218,10 @@ tank17 base, with stock and SkiFix servers run side by side. The stock server is
 | one-tick speed jumps | 8 | 20 |
 | stop-start jitter | 2 | 4 |
 
-Of SkiFix's 12 remaining stops (wall hits), 8 follow the stock path up to the start of the stopping
-tick and 7 through its end; 7 trials with a stop are identical to stock from start to end.
+Of SkiFix's 12 remaining stops, 8 follow the stock path up to the start of the stopping tick and 7
+through its end; 7 trials with a stop are identical to stock from start to end. Those are position
+comparisons: the 8 also stop on stock, so SkiFix does not cause them. The cause of all 12 stops was
+not examined.
 
 Flag passes through flag1 on its stand, 16 tick phases per speed: stock grabbed 16/12/10 at
 70/100/130 m/s; SkiFix grabbed 16/16/16, with no repeat touches.
