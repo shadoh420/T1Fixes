@@ -103,11 +103,49 @@ and every extra update added a visible 1–2 m correction (1 to 17 such snaps).
 - **Client (only with a SkiFix server):** the client's copies of items do not collide with players.
   The server sends the real bounce.
 
-**Into sealed geometry (not reproduced).** `Item::throwObject` places the flag with `setPos` and no
-collision test. A box whose centre is already past an interior plane gets no response. An item whose
-tick runs out of passes freezes where it is, by the same rule as the ski bug.
+**Queued behind other updates.** Each packet to a client holds about 500 bytes. The ghost manager
+scores every pending update with `GameBase::getUpdatePriority`:
 
-## 4. Addresses
+- in view: ×1.0;
+- distance: ×0.4;
+- sideways speed in view: ×0.4;
+- type: ×0.2 (items 0.25, players 0.75);
+- +0.1 per packet already skipped.
+
+It fills the packet from the top. A flag behind the player or far away scores about 0.05–0.2,
+against over 1.0 for each player in view, so on a busy server its drop and bounce updates wait until
+the skip bonus lifts them, ten or more packets. The client then shows the flag late, and jumps to
+it. SkiFix adds 1.0 to the score of a moving item (the same as being in view); this changes the
+order of updates, not their number.
+
+| 60 moving players in view, flag thrown behind the client (12 throws) | stock | SkiFix |
+|---|---|---|
+| where the client first shows the flag (median / worst distance into its flight) | 8.0 / 10.8 m | 1.5 / 2.5 m |
+| client against server afterwards (mean / worst) | 1.8 / 5.1 m | 0.1 / 0.9 m |
+
+Without the crowd, the client shows a thrown flag 0.1 m from the throw point.
+
+## 4. Flag stuck on a wall
+
+**Cause.** `SimMovement::testRestCondition` puts an object to rest when `contact` is set and its
+velocity is below `forceSpeed * timeSlice * 2`. `SimMovement::processSurface` sets `contact` for any
+surface the object moves into, walls included, and friction removes the sliding speed. A slow flag
+touching only a wall therefore comes to rest in mid air. The zeroing of velocity there is commented
+out, so a stuck flag still reports its last velocity. In play this is a flag dropped by a player
+hovering or jetting against a wall: it can hang high up, partly inside the wall.
+
+**Measured** (DangerousCrossingLT, tank17 base): 44 drops from the air next to 11 walls. On stock,
+11 flags (all those dropped slowly while moving along or away from the wall) stayed in the air 2.9 m
+above the floor with a corner inside the wall, and fell as soon as they were moved. With SkiFix, all
+44 fell to the floor. 240 drops from the floor ended in exactly the same places on stock and SkiFix.
+
+**Fix.** For items only, `processSurface` sets `contact` only for a surface that can hold the item
+(normal z of at least 0.2). A wall still blocks the item; it just keeps falling.
+
+**Not reproduced:** a flag thrown from inside a wall. `Item::throwObject` places the flag with
+`setPos` and no collision test, and a box whose centre is past an interior plane gets no response.
+
+## 5. Addresses
 
 ### 1.11 server (`Tribes.exe`, 2,632,192 bytes)
 
@@ -126,6 +164,8 @@ tick runs out of passes freezes where it is, by the same rule as the ski bug.
 | Item | vtable `0x61ad80`; `processCollision` `0x45199c` (slot `0xb8`); `throwSource` `+0x878` |
 | Item update | once-a-second update `0x451729` (`fadd [0x61aca0]` = 1.0, `setMaskBits(8)` at `0x45172f`) |
 | Item masks | Position `0x8`, Rotation `0x10`, Velocity `0x20`; `setMaskBits` `0x50a3e8` (eax this, edx mask) |
+| Update priority | `GameBase::getUpdatePriority` `0x4488e8` (eax this, edx camInfo, ecx mask, [esp+4] skips, `ret 4`); Item vtable slot 23 (`0x61addc`) |
+| Rest contact | `SimMovement::processSurface` `0x506f44`; `contact = true` at `0x506f7c` (`contact` at `+0x1f4`); surface normal at `[ebp+0xc]` |
 
 ### 1.40 client (`Tribes.exe`, 3,031,040 bytes)
 
@@ -140,7 +180,7 @@ tick runs out of passes freezes where it is, by the same rule as the ski bug.
 | Console | object `[0x6e284c]`; `addVariable` `0x403560`; `evaluate` `0x403aa0` (both `ret 0x10`) |
 | Item collision masks | server `[0x6d1974]`, client `[0x6d1978]` (both `0x20c00086`); loaded in `Item::initResources` at `0x49e3f0` |
 
-## 5. Test results
+## 6. Test results
 
 All runs used private loopback servers (never listed on the master server) on DangerousCrossingLT.
 Ping and loss were added with clumsy (WinDivert). The flag-warp numbers are in section 3.

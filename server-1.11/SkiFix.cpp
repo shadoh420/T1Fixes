@@ -167,6 +167,62 @@ __declspec(naked) void ItemProcessCollisionThunk()
     }
 }
 
+// Flag stuck on a wall: SimMovement::testRestCondition puts an object to rest when it is in
+// contact and slow, and SimMovement::processSurface sets contact for any surface it moves into,
+// walls included. A flag dropped against a wall (a player hovering or jetting there) froze in mid
+// air, partly inside the wall. For items only, contact now needs a surface that can hold them up
+// (normal z >= 0.2); a wall still blocks them, they just keep falling.
+const DWORD ContactStore = 0x506f7c;   // processSurface: mov byte ptr [ebx+0x1f4], 1 (contact = true)
+const BYTE ContactStoreNative[7] = {0xc6, 0x83, 0xf4, 0x01, 0x00, 0x00, 0x01};
+const BYTE ContactNormalUse[9] = {0xd8, 0x4d, 0x0c, 0xd9, 0x5d, 0x0c, 0xd9, 0x45, 0xf4}; // at 0x506f96: normal at [ebp+0xc]
+DWORD ContactResume = 0x506f83;
+float MinSupportZ = 0.2f;
+
+__declspec(naked) void ItemContactThunk()
+{
+    __asm {
+        cmp dword ptr [ebx], 0x61ad80       // Item vtable
+        jne set
+        fld dword ptr [ebp + 0x14]          // surface normal z (world space)
+        fcomp dword ptr [MinSupportZ]
+        fnstsw ax
+        sahf
+        jb skip                             // too steep to hold an item: no contact
+    set:
+        mov byte ptr [ebx + 0x1f4], 1
+    skip:
+        jmp dword ptr [ContactResume]
+    }
+}
+
+// Flag updates starve on a busy server: GameBase::getUpdatePriority scores each object's update
+// per client (in view x1.0, distance x0.4, sideways speed x0.4, type x0.2 - items 0.25, players
+// 0.75 - and +0.1 per packet already skipped), and each packet is filled from the top. A flag behind
+// you or far away scores about 0.05-0.2 against over 1.0 for every player in view, so with full
+// packets its drop and bounce updates wait until enough skips pile up. Moving items get +1.0, the
+// same as being in view; at-rest items are unchanged. This orders updates, it does not add any.
+const DWORD ItemVtableUpdatePriority = 0x61addc; // Item vtable slot 23
+const DWORD GameBaseUpdatePriority = 0x4488e8;   // eax this, edx camInfo, ecx mask, [esp+4] skips; ret 4
+const BYTE GameBaseUpdatePriorityNative[8] = {0x55, 0x8b, 0xec, 0x83, 0xc4, 0xa0, 0x53, 0x56};
+DWORD OriginalItemUpdatePriority = GameBaseUpdatePriority;
+float MovingItemBoost = 1.0f;
+
+__declspec(naked) void ItemUpdatePriorityThunk()
+{
+    __asm {
+        push ebx
+        mov ebx, eax
+        push dword ptr [esp + 8]            // updateSkips
+        call dword ptr [OriginalItemUpdatePriority]  // pops its argument; result in st0
+        test dword ptr [ebx + 0x164], 0x80  // AtRest
+        jnz done
+        fadd dword ptr [MovingItemBoost]
+    done:
+        pop ebx
+        ret 4
+    }
+}
+
 // Client handshake: a 1.40 client with SkiFix140 sends remoteEval(2048, SkiFixHello) on connect, and
 // this answer switches on its matching prediction. Defined only while this plugin is active.
 const DWORD ConsolePointer = 0x6583c4;  // CMDConsole* (0x5f3c8c returns it)
@@ -231,6 +287,18 @@ bool Verify()
         printf("SkiFix: Item update code differs; not the stock 1.11 Tribes.exe.\n");
         return false;
     }
+    if (!Same(ContactStore, ContactStoreNative, sizeof ContactStoreNative) ||
+        !Same(0x506f96, ContactNormalUse, sizeof ContactNormalUse))
+    {
+        printf("SkiFix: processSurface differs at 0x%08lX; not the stock 1.11 Tribes.exe.\n", ContactStore);
+        return false;
+    }
+    if (!Same(GameBaseUpdatePriority, GameBaseUpdatePriorityNative, sizeof GameBaseUpdatePriorityNative) ||
+        !InImage(ItemVtableUpdatePriority, 4) || *(DWORD*)ItemVtableUpdatePriority != GameBaseUpdatePriority)
+    {
+        printf("SkiFix: getUpdatePriority differs at 0x%08lX; not the stock 1.11 Tribes.exe.\n", GameBaseUpdatePriority);
+        return false;
+    }
     return true;
 }
 
@@ -283,6 +351,11 @@ bool Patch()
     if (!Write(ImageListCall, call, sizeof call)) return false;
     DWORD thunk = (DWORD)&ItemProcessCollisionThunk;
     if (!Write(ItemUpdateMaskByte, &PositionAndVelocity, 1) || !Write(ItemVtableProcessCollision, &thunk, 4)) return false;
+    BYTE jump[7] = {0xe9, 0, 0, 0, 0, 0x90, 0x90};
+    PutDword(jump + 1, (DWORD)&ItemContactThunk - (ContactStore + 5));
+    if (!Write(ContactStore, jump, sizeof jump)) return false;
+    DWORD priority = (DWORD)&ItemUpdatePriorityThunk;
+    if (!Write(ItemVtableUpdatePriority, &priority, 4)) return false;
     FlushInstructionCache(GetCurrentProcess(), NULL, 0);
     return true;
 }
@@ -301,7 +374,7 @@ public:
             *(DWORD*)ConsolePointer)
         {
             Evaluate(HelloDefinition);
-            Evaluate("echo(\"SkiFix v5: answering SkiFix140 clients\");");
+            Evaluate("echo(\"SkiFix v6: answering SkiFix140 clients\");");
         }
         else
             printf("SkiFix: console not ready; SkiFix140 clients will not be told to match.\n");
@@ -312,7 +385,7 @@ public:
     double interfaceVersion = 4.0; // MSVC pads the vtable pointer to 8 for this double
     const char* name = "SkiFix";
     const char* name2 = "SkiFix";
-    const char* version = "5";
+    const char* version = "6";
     int flags = 1;
     bool active = false;
 };

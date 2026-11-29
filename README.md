@@ -1,12 +1,13 @@
 # T1Fixes
 
-These plugins repair three Tribes 1 bugs:
+These plugins repair four Tribes 1 bugs:
 
 - **Ski bug.** A fast player stops suddenly.
 - **Flag non-reg.** Above approximately 75 m/s, a player goes through the flag and does not get it.
 - **Flag warp.** A dropped flag jumps to a different position on the client.
+- **Flag stuck on a wall.** A dropped flag stays in the air against a wall.
 
-The server plugin repairs the ski bug and the flag non-reg. For the flag warp, use the server plugin and the client plugin together.
+The server plugin repairs all four. The client plugin makes the repair of the flag warp better.
 
 Prebuilt DLLs are on the [Releases](https://github.com/shadoh420/T1Fixes/releases) page.
 
@@ -36,11 +37,13 @@ Server:
 - A player touches flags, items and station triggers along all of each tick.
 - When an item bounces, the server sends its position and speed immediately.
 - The update of a moving item each second also sends its speed.
+- On a busy server, the updates of a moving item go before most other updates. (Before, the updates of a flag behind the player had to wait.)
+- An item stops only on a surface that can hold it. A wall does not hold an item.
 
 Client:
 
 - The client calculates player movement with the same rules as the server.
-- On the client, flags and items do not hit players. The server sends the true bounce.
+- On the client, a flag does not bounce off a player. The server calculates the bounce and sends it to the client immediately. (A player is never in exactly the same position on the client as on the server. Thus a bounce that the client calculates can go in the wrong direction.)
 
 ## Results
 
@@ -51,11 +54,14 @@ Test: 1.40 client on a private 1.11 server, map DangerousCrossingLT.
 | Flag grabs at 70 / 100 / 130 m/s (of 16) | 16 / 13 / 9 | 16 / 16 / 16 |
 | Ski paths with a sudden stop (of 18) | 16 | 1 |
 | Largest flag warp, 160 ms ping, 2% loss (18 drops) | 16.3 m | 4.0 m |
+| Busy server: flag distance before the client sees the drop (median of 12) | 8.0 m | 1.5 m |
+| Flag dropped against a wall from the air: flag stays in the air (of 44) | 11 | 0 |
 
 ## Side effects
 
 - A player can come out of a corner with a sudden increase in speed.
 - A dropped flag can make more small corrections (1 to 2 m) when it bounces.
+- On a busy server, other updates can wait one packet longer when an item moves.
 - On the client, a flag can go into a player for a short time before the server bounce arrives.
 - A client without SkiFix140 can show a short stop, or a flag warp, before the server corrects it.
 - A stock server records one "unknown command" line when a SkiFix140 client connects.
