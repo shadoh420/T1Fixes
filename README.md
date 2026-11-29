@@ -44,7 +44,6 @@ Test: 1.40 client on a private 1.11 server, map DangerousCrossingLT.
 ## Side effects
 
 - A player can come out of a corner with a sudden increase in speed.
-- Fast flag caps always get the flag.
 - A client without SkiFix140 can show a short stop before the server corrects it.
 - A stock server records one "unknown command" line when a SkiFix140 client connects.
 - We did not test other maps, network lag, vehicles or player feel.
