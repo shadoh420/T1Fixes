@@ -16,6 +16,9 @@ server's correction arrives.
 | `client-1.40/` | `SkiFix140.dll` | 1.40 retail client, through rasadhlp's autoPluginLoader |
 | `docs/FINDINGS.md` | causes, addresses, test results, advice for source ports | |
 
+Prebuilt DLLs are on the [Releases](https://github.com/shadoh420/T1Fixes/releases) page; skip the
+build steps below if you use those.
+
 ## Server: SkiFix (1.11)
 
 What it does (players only, unless noted):
