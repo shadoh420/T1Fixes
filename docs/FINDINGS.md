@@ -174,13 +174,16 @@ on the server.
 
 | | SkiFix v7 | SkiFix v8 |
 |---|---|---|
-| client copy past the server's: median / worst of the 16 throws | 1.9 / 3.0 m | 1.1 / 1.8 m |
+| client copy past the server's: median / worst of the 16 throws | 1.9 / 3.0 m | 1.2 / 1.8 m |
 | mean error over the whole flight | 0.61 m | 0.39 m |
 | corrections over 1 m | 13 | 11 |
+| time the client copy stayed over 0.3 m off: median / longest | 0.085 / 0.23 s | 0.04 / 0.14 s |
 
-On v7 the client was corrected about 0.1 s after the hit, by an update we did not trace, not by
-the once-a-second update. On v8 it was corrected one packet after the hit; the remaining error is
-the grenade's travel in that time.
+So on v7 the client was already corrected soon after the hit, by an update we did not trace, not
+by the once-a-second update; the gain from v8 is smaller than we expected. On v8 the correction
+comes about one packet after the hit; the remaining error is the grenade's travel in that time.
+The same throws on a stock server, without a client, gave the same server paths (15 of 16
+identical; in the other the grenade also stopped at the player).
 
 **Queued behind other updates.** Each packet to a client holds about 500 bytes. The ghost manager
 scores every pending update with `GameBase::getUpdatePriority`:
