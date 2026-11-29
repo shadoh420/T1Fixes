@@ -125,14 +125,18 @@ order of updates, not their number.
 
 Without the crowd, the client shows a thrown flag 0.1 m from the throw point.
 
-## 4. Flag stuck on a wall
+## 4. Flag stuck on a wall (found in tests, not reported by players)
+
+We found this in the source while we looked for the "flag warps into walls" reports, which we did
+not reproduce. No player we asked knows of it. It needs a carrier who is almost still, in the air
+and against a wall when the flag drops, so it is rare in play. A recorded demo on a stock server and
+a stock client shows the flag stay 2.4 m above the floor until something moves it.
 
 **Cause.** `SimMovement::testRestCondition` puts an object to rest when `contact` is set and its
 velocity is below `forceSpeed * timeSlice * 2`. `SimMovement::processSurface` sets `contact` for any
 surface the object moves into, walls included, and friction removes the sliding speed. A slow flag
 touching only a wall therefore comes to rest in mid air. The zeroing of velocity there is commented
-out, so a stuck flag still reports its last velocity. In play this is a flag dropped by a player
-hovering or jetting against a wall: it can hang high up, partly inside the wall.
+out, so a stuck flag still reports its last velocity.
 
 **Measured** (DangerousCrossingLT, tank17 base): 44 drops from the air next to 11 walls. On stock,
 11 flags (all those dropped slowly while moving along or away from the wall) stayed in the air 2.9 m
