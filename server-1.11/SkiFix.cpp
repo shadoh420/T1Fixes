@@ -102,7 +102,9 @@ __declspec(naked) void VehicleRetryThunk()
 // fast tick is never tested against small objects. For players, the hook adds the trigger images
 // (flags, dropped items, station triggers) from a cube reaching (s + 2 m/s) * dt from the tick's
 // start on every axis, s the larger of the start and end speeds, which holds every path the tick
-// can take, retry passes deflected sideways included (unless a collision response adds over 2 m/s). No solid image is added, but the order of the solids can change: when a trigger fires,
+// can take, retry passes deflected sideways included. A collision response that speeds the player
+// up can send the rest of the tick past that cube; then the triggers along that pass are added
+// too (ResponseThunk), never one this tick already had, so a fired trigger cannot fire twice. No solid image is added, but the order of the solids can change: when a trigger fires,
 // testImage removes it by moving the list's last entry into its slot (swap and pop). On stock that
 // entry can be a solid, which then moves forward; with the extra triggers at the end, a trigger
 // moves instead, so later solids are tested in a different order. No effect was measured.
@@ -159,24 +161,111 @@ __declspec(naked) void __cdecl GetImageList(void*, const float*, ImageVector*)
 // corner with lVelocity set to 2 * reach / timeSlice on every axis, then lVelocity put back. The
 // target is start + (v0 + v) / 2 * dt (SimMovement::updatePosition), so the start speed is
 // |2 (target - start) / dt - v|; the reach uses the larger of that and |v|.
-extern "C" void __cdecl AddTickTriggers(BYTE* self, const float* target, ImageVector* list)
+// The player tick in progress: its stepPosition frame (&target.p), image list, the region its
+// trigger images cover (positions, before the box extents), and every trigger image put in the list
+// this tick, so a trigger that fired (testImage removes it) is never added again.
+struct Tick
+{
+    BYTE* self;
+    const float* target;
+    ImageVector* list;
+    float low[3], high[3];
+    int seenCount;
+    ObjectImage seen[64];
+};
+Tick tick;
+#ifdef SKIFIX_TRACE
+int traceExtended, traceAdded;
+void Evaluate(const char*);
+#endif
+
+void RememberTriggers(const ImageVector* list, int first)
+{
+    for (int i = first; i < list->count && tick.seenCount < _countof(tick.seen); i++)
+        if (list->array[i].image && list->array[i].image[0xd]) tick.seen[tick.seenCount++] = list->array[i];
+}
+
+// Keeps the trigger images from list[first..] that this tick has not had yet.
+int KeepUnseenTriggers(ImageVector* list, int first)
+{
+    int kept = first;
+    for (int i = first; i < list->count; i++)
+    {
+        ObjectImage entry = list->array[i];
+        if (!entry.image || !entry.image[0xd]) continue;
+        bool known = false;
+        for (int j = 0; j < tick.seenCount && !known; j++)
+            known = tick.seen[j].object == entry.object && tick.seen[j].image == entry.image;
+        for (int j = first; j < kept && !known; j++)
+            known = list->array[j].object == entry.object && list->array[j].image == entry.image;
+        if (!known) list->array[kept++] = entry;
+    }
+    list->count = kept;
+    return kept - first;
+}
+
+// getImageList for the box from point a to point b (lVelocity set to (b - a) / timeSlice meanwhile).
+void QueryBox(BYTE* self, const float* a, const float* b, ImageVector* list)
 {
     float* v = (float*)(self + 0x194);
-    const float* p = (const float*)(self + 0xbc);   // transform.p (transform at +0x94, p at +0x28)
     const float dt = *(const float*)(self + 0x168);
     const float kept[3] = {v[0], v[1], v[2]};
+    for (int i = 0; i < 3; i++) v[i] = dt > 0 ? (b[i] - a[i]) / dt : 0;
+    GetImageList(self, a, list);
+    v[0] = kept[0]; v[1] = kept[1]; v[2] = kept[2];
+}
+
+extern "C" void __cdecl AddTickTriggers(BYTE* self, const float* target, ImageVector* list)
+{
+    const float* v = (const float*)(self + 0x194);
+    const float* p = (const float*)(self + 0xbc);   // transform.p (transform at +0x94, p at +0x28)
+    const float dt = *(const float*)(self + 0x168);
     float start[3];
     for (int i = 0; i < 3; i++) start[i] = dt > 0 ? 2 * (target[i] - p[i]) / dt - v[i] : v[i];
     const float startSpeed = sqrtf(start[0] * start[0] + start[1] * start[1] + start[2] * start[2]);
     const float endSpeed = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     const float speed = (startSpeed > endSpeed ? startSpeed : endSpeed) + TriggerReachMargin;
     const float reach = speed * dt;
-    const float corner[3] = {p[0] - reach, p[1] - reach, p[2] - reach};
+    tick.self = self; tick.target = target; tick.list = list; tick.seenCount = 0;
+    for (int i = 0; i < 3; i++) { tick.low[i] = p[i] - reach; tick.high[i] = p[i] + reach; }
+    RememberTriggers(list, 0);                       // the native list's own triggers
     const int first = list->count;
-    v[0] = v[1] = v[2] = 2 * speed;
-    GetImageList(self, corner, list);
-    v[0] = kept[0]; v[1] = kept[1]; v[2] = kept[2];
+    QueryBox(self, tick.low, tick.high, list);
     KeepNewTriggers(list, first);
+    RememberTriggers(list, first);
+}
+
+// After a collision response in stepPosition: the next pass runs from transform.p to the target the
+// response set. A response can speed the player up, so that segment can leave the region queried at
+// the tick's start; then the trigger images along it are added too, and the region grows.
+extern "C" void __cdecl AfterResponse(BYTE* self, const float* target)
+{
+    if (self != tick.self || target != tick.target) return;  // not the player tick being stepped
+    const float* p = (const float*)(self + 0xbc);
+    bool inside = true;
+    for (int i = 0; i < 3 && inside; i++)
+        inside = p[i] >= tick.low[i] && p[i] <= tick.high[i] && target[i] >= tick.low[i] && target[i] <= tick.high[i];
+    if (inside) return;
+    ImageVector* list = tick.list;
+    const int first = list->count;
+    QueryBox(self, p, target, list);
+    const int added = KeepUnseenTriggers(list, first);
+    RememberTriggers(list, first);
+    for (int i = 0; i < 3; i++)
+    {
+        float lo = p[i] < target[i] ? p[i] : target[i], hi = p[i] < target[i] ? target[i] : p[i];
+        if (lo < tick.low[i]) tick.low[i] = lo;
+        if (hi > tick.high[i]) tick.high[i] = hi;
+    }
+#ifdef SKIFIX_TRACE
+    traceExtended++;
+    traceAdded += added;
+    char line[160];
+    sprintf_s(line, "echo(\"SKIFIX_TRACE extended %d added %d (this pass %d)\");", traceExtended, traceAdded, added);
+    Evaluate(line);
+#else
+    (void)added;
+#endif
 }
 
 // Called in place of "call [esi+0xd0]": eax = this, edx = &target.p, ecx = &imageList (Borland
@@ -204,6 +293,33 @@ __declspec(naked) void ImageListThunk()
         pop ebp
         pop edi
         pop esi
+        pop ebx
+        ret
+    }
+}
+
+// stepPosition's collision response: mov ecx,[eax]; call [ecx+0xb8] (processCollision, eax = this,
+// edx = &info); test al,al. Called in its place; ebp is still stepPosition's frame, whose
+// target.p is at [ebp+0x38] (the getImageList call at 0x505ae7 passes the same address).
+const DWORD ResponseCall = 0x505c3f;
+const BYTE ResponseCallNative[10] = {0x8b, 0x08, 0xff, 0x91, 0xb8, 0x00, 0x00, 0x00, 0x84, 0xc0};
+
+__declspec(naked) void ResponseThunk()
+{
+    __asm {
+        push ebx
+        mov ebx, eax
+        call dword ptr [ecx + 0xb8]         // processCollision; al = a new pass follows
+        test al, al
+        jz done
+        push eax
+        lea ecx, [ebp + 0x38]
+        push ecx
+        push ebx
+        call AfterResponse
+        add esp, 8
+        pop eax
+    done:
         pop ebx
         ret
     }
@@ -401,7 +517,8 @@ bool Verify()
     if (!Same(ImageListCall - 6, ImageListCallNative, sizeof ImageListCallNative) ||
         !InImage(PlayerVtable + 0xd0, 4) || *(DWORD*)(PlayerVtable + 0xd0) != 0x506888 ||
         !InImage(PlayerVtable + 0xc8, 4) || *(DWORD*)(PlayerVtable + 0xc8) != 0x506a84 ||
-        !Same(0x506aa0, BuildCollisionBoxTimeSlice, sizeof BuildCollisionBoxTimeSlice))
+        !Same(0x506aa0, BuildCollisionBoxTimeSlice, sizeof BuildCollisionBoxTimeSlice) ||
+        !Same(ResponseCall - 2, ResponseCallNative, sizeof ResponseCallNative))
     {
         printf("SkiFix: getImageList call differs at 0x%08lX; not the stock 1.11 Tribes.exe.\n", ImageListCall);
         return false;
@@ -509,6 +626,9 @@ bool Patch()
     BYTE call[6] = {0xe8, 0, 0, 0, 0, 0x90};
     PutDword(call + 1, (DWORD)&ImageListThunk - (ImageListCall + 5));
     if (!Write(ImageListCall, call, sizeof call)) return false;
+    BYTE response[6] = {0xe8, 0, 0, 0, 0, 0x90};
+    PutDword(response + 1, (DWORD)&ResponseThunk - (ResponseCall + 5));
+    if (!Write(ResponseCall, response, sizeof response)) return false;
     DWORD thunk = (DWORD)&ItemProcessCollisionThunk;
     if (!Write(ItemUpdateMaskByte, &PositionAndVelocity, 1) || !Write(ItemVtableProcessCollision, &thunk, 4)) return false;
     BYTE mine[5] = {0xe8, 0, 0, 0, 0};

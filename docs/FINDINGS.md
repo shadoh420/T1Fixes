@@ -255,6 +255,7 @@ both builds, so these are not all final resting places).
 | Retry count store | `0x504594` (`mov [ebx+0x1f0], 3`, immediate at `0x50459a`) |
 | `updateMove` fallback | `0x4163bc` (`call 0x505720` = `SimMovement::setRotation`, eax this, edx &mat, cl force), after the failed `stepPosition` |
 | `getImageList` call | `0x505aea` (virtual `+0xd0`), args `edx = &target.p`, `ecx = &list` |
+| `processCollision` call in `stepPosition` | `0x505c3f` (`call [ecx+0xb8]`, eax this, edx &info; `target.p` at `[ebp+0x38]`) |
 | Player vtable | `0x60fd88` (constructor store `0x40f78e`; `processCollision` at slot `0xb8`) |
 | Fields | transform `+0x94` (`.p` at `+0xbc`), lVelocity `+0x194`, aVelocity `+0x1b8`, flags `+0x164` |
 | Collision image | `SimCollisionImage` trigger flag at byte `+0xd` |
@@ -356,8 +357,9 @@ The limits listed for v1.5 are fixed in v1.6 (SkiFix v9, SkiFix140 v6), with one
   5 such corrections; the same throws with the answer on time gave 2.71 m and 4). Flags keep the
   v1.5 result: 18 drops past a moving player on a clean link, mean / worst 0.42 / 5.1 m (v1.5
   setup 0.49 / 5.2 m, server fix alone 0.80 / 16.1 m). On v1.6 the 16 grenades went less far past
-  the player than on v1.5 (median 0.58 against 1.19 m, 4 against 11 corrections over 1 m); whether
-  that is the new grenade update ordering or run-to-run variation was not separated.
+  the player than on v1.5 (median 0.58 against 1.19 m, 4 against 11 corrections over 1 m). That
+  test had no crowd, so its cause was not separated; on a crowded server the new grenade update
+  ordering clearly helps (below).
 - **The wall rule on the client.** The client copy of an item now follows the same rule as the
   server. (A stock client had already stayed within 0.05 m on average of a SkiFix server in the wall
   test.) With SkiFix140 v6 the same wall drops gave 0.04 m mean and 0.34 m worst (stock client:
@@ -368,23 +370,28 @@ The limits listed for v1.5 are fixed in v1.6 (SkiFix v9, SkiFix140 v6), with one
 - **Trigger images along the whole tick.** The extra trigger images now come from a cube reaching
   (s + 2 m/s)·dt from the tick's start on every axis, where s is the larger of the start and end
   speeds (the tick's target is the start plus their average times dt). That holds every path the
-  tick can take, retry passes deflected sideways included. Our Unity port also covers every point the tick can
+  tick can take, retry passes deflected sideways included. A collision response that speeds the
+  player up can still send the rest of the tick past the cube; then the server also adds the
+  trigger images along that pass (never one the tick already had, so a fired trigger cannot fire
+  twice). How rare that is: in the 300 seeded ski flings (about 12,000 player ticks), one pass left
+  the cube, and it crossed no trigger; the flag and IceDagger passes had none. Our Unity port also covers every point the tick can
   reach from its start, so heavy drag no longer leaves the start out, and the triggers that only the
   wide box finds go at the end of the list, so it starts in the native order (a fired trigger can
   still reorder later solids, as on the server).
 - **Vehicles keep 3 collision passes** on the server and their stock passes on the client. Read
   from a live Scout: stock 3, v1.5 8, v1.6 3 (players: 3, 8, 8). 300 unpiloted Scout flings gave
-  the same paths with 3 and with 8 passes, so we did not see a difference either way.
+  the same paths with 3 and with 8 passes, so we did not see a difference either way. On the
+  client, a real 1.40 client piloting a Scout flung along 30 ski paths ran all 2,698 of its
+  predicted vehicle steps through the stock passes (a test build counted them).
+- **Grenade and mine update ordering.** 60 moving players in view, a grenade thrown behind the
+  client 12 times: the client first showed the grenade a median 6.5 m into its flight (worst
+  11.7 m, about 0.36 s late) on v1.5, and 0.9 m (worst 2.5 m, 0.04 s) on v1.6.
 
 Still open:
 
 - No test made a pass that bounces into a flag inside one tick, so the gain of the trigger cube is
-  shown by its construction, not by a measurement. The flag, ski and IceDagger tests gave the same
+  shown by its construction, not by a measurement, and the extra query after a collision response
+  ran once in the tests and found no trigger. The flag, ski and IceDagger tests gave the same
   results as v1.5, and so did a real client with v6 on the v9 server (48/48 grabs, 1 of 18 ski
   paths stopped).
-- A collision response that adds more than 2 m/s within one tick could still carry a player past
-  the cube's edge.
-- The client's vehicle exception is checked in the code only; no test drove a vehicle on a client.
-- The update ordering for moving grenades and mines was not measured on its own (only the
-  ordering for flags was, on a crowded server).
 - The order in which solids are tested can still differ from stock on the server (section 2).

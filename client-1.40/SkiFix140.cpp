@@ -16,6 +16,9 @@
 static int g_active = 0;  // $SkiFix::active
 static int g_kept = 0;    // $SkiFix::keptStops: player exhaustions predicted with velocity kept
 static int g_zeroed = 0;  // $SkiFix::zeroedStops: player exhaustions predicted as a dead stop
+#ifdef SKIFIX_TRACE
+static int g_vehicleSteps = 0;  // test builds: $SkiFix::vehicleSteps, active stepPosition calls left stock for a vehicle
+#endif
 
 // Player vtable 0x65cea4 (RTTI .?AVPlayer@@ -> locator 0x6a0d78 -> vtable), used in the stop stubs.
 // Console object at 0x6e284c; addVariable 0x403560 is thiscall (id, name, type, address) and
@@ -66,7 +69,14 @@ __declspec(naked) static void StepRetry() {
         cmp dword ptr [g_active], 0
         je done
         test dword ptr [ebp + 0x50], 0x20000000
+#ifdef SKIFIX_TRACE
+        jz player
+        inc dword ptr [g_vehicleSteps]
+        jmp done
+    player:
+#else
         jnz done
+#endif
         cmp ecx, 8
         jge less
         mov ecx, 8
@@ -383,6 +393,9 @@ static bool Patch() {
     AddVariable("SkiFix::active", ConsoleInt, &g_active);
     AddVariable("SkiFix::keptStops", ConsoleInt, &g_kept);
     AddVariable("SkiFix::zeroedStops", ConsoleInt, &g_zeroed);
+#ifdef SKIFIX_TRACE
+    AddVariable("SkiFix::vehicleSteps", ConsoleInt, &g_vehicleSteps);
+#endif
     Evaluate(RemoteDefinition);
     return true;
 }

@@ -37,10 +37,10 @@ Server:
 - A player does not lose speed when the collision passes stop. Other objects do not change.
 - After such a tick, the game's fallback step runs with the player at rest, as on stock, and then the player gets the speed back. (In v1.3 and earlier, the fallback could move a fast player without a collision test. In our tests it moved the player forward up to 1.3 m; a jump backward through a wall was also possible.)
 - Players, items, grenades and mines get 8 collision passes for each tick, not 3. From v1.6, vehicles keep the stock 3 (8 passes were not tested with vehicles).
-- A player touches flags, items and station triggers along all of each tick. From v1.6 this also covers a tick in which the player bounces off something and changes direction.
+- A player touches flags, items and station triggers along all of each tick. From v1.6 this also covers a tick in which the player bounces off something and changes direction or speeds up.
 - When an item bounces, the server sends its position and speed immediately. From v1.5 this also covers grenades and mines. (Before, a client with SkiFix140 showed a grenade fly on through a player while the server's grenade stopped there. In our test the client's grenade got up to 3.0 m past the player before it was corrected; with v1.5, up to 1.8 m.)
 - The update of a moving item each second also sends its speed.
-- On a busy server, the updates of a moving item go before most other updates. (Before, the updates of a flag behind the player had to wait.) From v1.6 this also covers grenades and mines.
+- On a busy server, the updates of a moving item go before most other updates. (Before, the updates of a flag behind the player had to wait.) From v1.6 this also covers grenades and mines: in our test the client first showed a grenade thrown behind it 0.9 m into its flight, not 6.5 m.
 - An item stops only on a surface that can hold it. A wall does not hold an item. Grenades and mines keep the stock rule on purpose: a grenade that hits a player still stops there in the air, and a mine can still rest against a wall.
 - v1.5: if one of its writes fails, the plugin undoes the earlier ones before it declines to load.
 
