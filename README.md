@@ -44,7 +44,7 @@ Server:
 
 Client:
 
-- The client calculates player movement with the same rules as the server.
+- The client calculates player movement with the same rules as the server: 8 collision passes for each tick, no 1.40 escape pass, and a player keeps speed when the passes stop. (v1.2 and earlier used 9 passes and the escape pass.)
 - On the client, a flag does not bounce off a player. The server calculates the bounce and sends it to the client immediately. (A player is never in exactly the same position on the client as on the server. Thus a bounce that the client calculates can go in the wrong direction.)
 
 ## Results
@@ -56,7 +56,7 @@ Test: 1.40 client on a private 1.11 server, map DangerousCrossingLT.
 | Flag grabs at 70 / 100 / 130 m/s (of 16) | 16 / 13 / 9 | 16 / 16 / 16 |
 | Ski paths with a sudden stop (of 18) | 16 | 1 |
 | Largest flag warp, 160 ms ping, 2% loss (18 drops) | 16.3 m | 4.0 m |
-| Busy server: flag distance before the client sees the drop (median of 12) | 8.0 m | 1.5 m |
+| Busy server: flag distance before the client sees the drop (median of 8 throws) | 9.4 m | 1.6 m |
 | Rare problem: flag dropped from the air against a wall stays in the air (of 44) | 11 | 0 |
 
 ## Side effects

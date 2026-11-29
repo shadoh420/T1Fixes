@@ -2,7 +2,8 @@
 // retail client. Drop SkiFix140.dll into plugins\ (rasadhlp autoPluginLoader).
 //
 // The server plugin keeps a player's velocity when SimMovement runs out of collision retries (the
-// "ski bug" dead stop) and allows 8 retries instead of 3. Without this plugin the 1.40 client still
+// "ski bug" dead stop) and allows 8 retries instead of 3. When active, this plugin runs the same 8
+// stepPosition passes without 1.40's escape pass. Without this plugin the 1.40 client still
 // predicts the stop and is corrected a moment later. With it, the client predicts what the SkiFix
 // server does.
 //
@@ -51,17 +52,37 @@ __declspec(naked) static void SetPositionRetry() {
     }
 }
 
-// SimMovement::stepPosition retry loop: mov ecx, [ebp+0x204], same rule.
+// SimMovement::stepPosition retry loop: mov ecx, [ebp+0x204]. The 1.40 loop runs while
+// passes < ecx + 1 (count passes plus the escape pass), so when active ecx = max(count, 8) - 1:
+// 8 passes, as on the 1.11 SkiFix server.
 __declspec(naked) static void StepRetry() {
     __asm {
         mov ecx, dword ptr [ebp + 0x204]
         cmp dword ptr [g_active], 0
         je done
         cmp ecx, 8
-        jge done
+        jge less
         mov ecx, 8
+    less:
+        dec ecx
     done:
         jmp dword ptr [StepRetryResume]
+    }
+}
+
+// stepPosition escape pass: cmp eax, [ebp+0x204] / jne. On the pass equal to the stored count,
+// 1.40 nudges the target up by |v|/50. The 1.11 server has no such pass, so skip it when active.
+static DWORD EscapeResume = 0x52fefd;
+static DWORD EscapeSkip = 0x52ffda;
+__declspec(naked) static void StepEscape() {
+    __asm {
+        cmp dword ptr [g_active], 0
+        jne skip
+        cmp eax, dword ptr [ebp + 0x204]
+        jne skip
+        jmp dword ptr [EscapeResume]
+    skip:
+        jmp dword ptr [EscapeSkip]
     }
 }
 
@@ -164,6 +185,7 @@ static const Check Expected[] = {
     {0x52eb7c, "\xc7\x86\x04\x02\x00\x00", 6},                    // SimMovement() retry count store
     {0x52fcee, "\x3b\xb5\x04\x02\x00\x00\x7c\xa9", 8},            // setPosition retry compare
     {0x5301f9, "\x8b\x8d\x04\x02\x00\x00\xd9\x5c\x24\x14", 10},   // stepPosition retry load
+    {0x52fef1, "\x3b\x85\x04\x02\x00\x00\x0f\x85\xdd\x00\x00\x00", 12}, // stepPosition escape-pass test
     {0x52fcf8, "\x81\x8d\x78\x01\x00\x00\x80\x00\x00\x00\xd9\x95\xa8\x01\x00\x00", 16},
     {0x52fd2d, "\xc6\x85\xe5\x01\x00\x00\x01", 7},
     {0x530215, "\x81\x8d\x78\x01\x00\x00\x80\x00\x00\x00", 10},
@@ -210,6 +232,7 @@ static void Jump(DWORD va, int length, void* target) {
 static void Patch() {
     Jump(0x52fcee, 6, SetPositionRetry);
     Jump(0x5301f9, 6, StepRetry);
+    Jump(0x52fef1, 12, StepEscape);
     Jump(0x52fd02, 0x52fd2d - 0x52fd02, SetPositionStop);
     Jump(0x53022f, 0x53025a - 0x53022f, StepStop);
     Jump(0x49e3f0, 5, ItemClientMask);
@@ -225,7 +248,7 @@ static void Patch() {
 BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH && Verify() && *(DWORD*)ConsoleObject) {
         Patch();
-        Evaluate("echo(\"SkiFix140 v2 loaded (off until a SkiFix server enables it)\");");
+        Evaluate("echo(\"SkiFix140 v3 loaded (off until a SkiFix server enables it)\");");
     }
     return TRUE;
 }
