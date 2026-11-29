@@ -63,6 +63,14 @@ both solid and trigger images. Widening it for everything also makes fast player
 shapes they used to pass through, so to change only touches, add just the extra trigger images
 (what SkiFix does). This also has to run on the server, which decides flag touches.
 
+**IceDagger (slow non-reg).** The flag sits in a channel 1.5 m below the hangar doorways, so a
+capper comes down onto it and crosses high in its touch box (the box ends about 2.0 m above the
+flag base). Near the top of the box the stock miss starts at a much lower speed. A real 1.40 client
+on a stock 1.11 server, flung in from both doorways: all 6 passes at 55 m/s with the feet 1.4 m
+above the flag base went through without a grab; the same flights at 25, 40 and 70 m/s and lower
+grabbed (66/72). With SkiFix, the identical server paths grabbed 72/72. In passes that started
+inside the hangar, nothing at 15-50 m/s missed through the middle of the flag.
+
 Also: `GameBase::scriptOnCollision` calls a script at most once per second for each toucher
 (`TimerCollisionTimeout = 1.0`), keyed by object pointer. A refused touch (for example outside the
 mission area) blocks that player for a second, and a new object at a reused address inherits the
