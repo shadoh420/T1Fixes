@@ -38,27 +38,33 @@ Server:
 - After such a tick, the game's fallback step runs with the player at rest, as on stock, and then the player gets the speed back. (In v1.3 and earlier, the fallback could move a fast player without a collision test. In our tests it moved the player forward up to 1.3 m; a jump backward through a wall was also possible.)
 - All moving objects get 8 collision passes for each tick, not 3.
 - A player touches flags, items and station triggers along all of each tick.
-- When an item bounces, the server sends its position and speed immediately.
+- When an item bounces, the server sends its position and speed immediately. From v1.5 this also covers grenades and mines. (Before, a client with SkiFix140 showed a grenade fly on through a player while the server's grenade stopped there. In our test the client's grenade got up to 3.0 m past the player before it was corrected; with v1.5, up to 1.8 m.)
 - The update of a moving item each second also sends its speed.
 - On a busy server, the updates of a moving item go before most other updates. (Before, the updates of a flag behind the player had to wait.)
 - An item stops only on a surface that can hold it. A wall does not hold an item.
+- v1.5: if one of its writes fails, the plugin undoes the earlier ones before it declines to load.
 
 Client:
 
 - The client calculates player movement with the same rules as the server: 8 collision passes for each tick, no 1.40 escape pass, a player keeps speed when the passes stop, and the fallback step runs at rest. (v1.2 and earlier used 9 passes and the escape pass.)
-- On the client, a flag does not bounce off a player. The server calculates the bounce and sends it to the client immediately. (A player is never in exactly the same position on the client as on the server. Thus a bounce that the client calculates can go in the wrong direction.)
+- On the client, a flag, item, grenade or mine does not bounce off a player. The server calculates the bounce and sends it to the client immediately. (A player is never in exactly the same position on the client as on the server. Thus a bounce that the client calculates can go in the wrong direction.)
+- v1.5: the plugin checks every address it reads and writes before it changes anything, and undoes its changes if a write fails. On a different `Tribes.exe` it does nothing.
 
 ## Results
 
-Test: 1.40 client on a private 1.11 server, map DangerousCrossingLT.
+Tests on a private 1.11 server, map DangerousCrossingLT. A 1.40 client was connected unless the row says "no client".
 
 | | Stock | SkiFix |
 |---|---|---|
 | Flag grabs at 70 / 100 / 130 m/s (of 16) | 16 / 13 / 9 | 16 / 16 / 16 |
-| Ski paths with a sudden stop (of 18) | 16 | 1 |
-| Largest flag warp, 160 ms ping, 2% loss (18 drops) | 16.3 m | 4.0 m |
+| Ski paths with a sudden stop (of 18; chosen because they stopped on stock and not with SkiFix in a no-client run) | 16 | 1 |
+| Ski paths with a sudden stop, no client (all 300 trials) | 30 | 13 |
+| Largest flag snap, 160 ms ping, 2% loss (18 drops) | 16.3 m | 3.6 m server only, 4.0 m with SkiFix140 |
+| Worst flag error, clean link (18 drops) | 16.9 m | 16.1 m server only, 5.2 m with SkiFix140 |
 | Busy server: flag distance before the client sees the drop (median of 8 throws) | 9.3 m | 1.6 m |
-| Rare problem: flag dropped from the air against a wall stays in the air (of 44) | 11 | 0 |
+| Rare problem: flag dropped from the air against a wall stays in the air (of 44, no client) | 18 | 0 |
+
+A moving player crossed each drop's path in the two flag rows. Those runs used SkiFix v5 and SkiFix140 v2.
 
 ## Side effects
 
@@ -68,6 +74,10 @@ Test: 1.40 client on a private 1.11 server, map DangerousCrossingLT.
 - On the client, a flag can go into a player for a short time before the server bounce arrives.
 - A client without SkiFix140 can show a short stop, or a flag warp, before the server corrects it.
 - A stock server records one "unknown command" line when a SkiFix140 client connects.
+- With a SkiFix server older than v1.5, a SkiFix140 client shows a grenade fly on through a player until the server corrects it.
+- On the client, a grenade can go 1 to 2 m into or past a player before the server's stop arrives.
+- A player touches a flag on more grazing passes than on stock (IceDaggerLT, no client, 1.2 m to the side at 30 to 50 m/s: 6 to 8 of 16 directions against 4 of 16).
+- Known limits are listed in [docs/FINDINGS.md](docs/FINDINGS.md#7-known-limits).
 - We tested only DangerousCrossingLT and IceDaggerLT. We did not test vehicles or player feel.
 
 Details: [docs/FINDINGS.md](docs/FINDINGS.md).

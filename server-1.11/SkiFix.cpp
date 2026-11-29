@@ -82,7 +82,12 @@ const BYTE RetryCount = 8;
 // getImageList(&target.p, &list), a box at the tick's end extended forward by v*dt, so the start of a
 // fast tick is never tested against small objects. For players, the hook calls it again from the
 // tick's start (transform.p) and keeps only the new trigger images (flags, dropped items, station
-// triggers). Solid collision is unchanged.
+// triggers). No solid image is added, but the order of the solids can change: when a trigger fires,
+// testImage removes it by moving the list's last entry into its slot (swap and pop). On stock that
+// entry can be a solid, which then moves forward; with the extra triggers at the end, a trigger
+// moves instead, so later solids are tested in a different order. No effect was measured.
+// Known limit: the list is built once per tick from the tick's start and end, so a retry pass
+// deflected sideways can cross a trigger that neither box reached.
 // lea ecx,[ebp-0x48] (&info.imageList); lea edx,[ebp+0x38] (&target.p); call [esi+0xd0]
 const DWORD ImageListCall = 0x505aea;
 const BYTE ImageListCallNative[12] = {0x8d, 0x4d, 0xb8, 0x8d, 0x55, 0x38, 0xff, 0x96, 0xd0, 0x00, 0x00, 0x00};
@@ -155,8 +160,17 @@ const DWORD SetMaskBits = 0x50a3e8;                // NetObject::setMaskBits (ea
 const DWORD ItemUpdateMaskByte = 0x451730;         // mov edx, 8 before the once-a-second update
 const BYTE ItemUpdateNative[11] = {0xd8, 0x05, 0xa0, 0xac, 0x61, 0x00, 0xba, 0x08, 0x00, 0x00, 0x00};
 const BYTE ItemProcessCollisionNative[6] = {0x53, 0x56, 0x57, 0x55, 0x83, 0xc4};
+const BYTE SetMaskBitsNative[6] = {0x53, 0x56, 0xf6, 0x40, 0x10, 0x01};
 const BYTE PositionAndVelocity = 0x28;             // PositionMask 0x8 | VelocityMask 0x20
 DWORD OriginalItemProcessCollision = ItemProcessCollision;
+// Grenades and mines (Mine : Item) have their own vtable (0x61b270, slot 0xb8 = 0x4589ec), and
+// Mine::processCollision ends with a direct call to Item::processCollision. The client's copies of
+// them do not collide with players either (SkiFix140 clears that bit for every item), so that call
+// goes through the same thunk: mov edx,[esp]; mov eax,edi; call 0x45199c.
+const DWORD MineItemCall = 0x458bcd;
+const BYTE MineItemCallNative[10] = {0x8b, 0x14, 0x24, 0x8b, 0xc7, 0xe8, 0xca, 0x8d, 0xff, 0xff};
+const DWORD MineVtableProcessCollision = 0x61b328;
+const DWORD MineProcessCollision = 0x4589ec;
 
 extern "C" int __cdecl ItemBounced(const float* before, const BYTE* item)
 {
@@ -320,7 +334,10 @@ bool Verify()
     }
     if (!Same(ItemUpdateMaskByte - 7, ItemUpdateNative, sizeof ItemUpdateNative) ||
         !Same(ItemProcessCollision, ItemProcessCollisionNative, sizeof ItemProcessCollisionNative) ||
-        !InImage(ItemVtableProcessCollision, 4) || *(DWORD*)ItemVtableProcessCollision != ItemProcessCollision)
+        !InImage(ItemVtableProcessCollision, 4) || *(DWORD*)ItemVtableProcessCollision != ItemProcessCollision ||
+        !Same(SetMaskBits, SetMaskBitsNative, sizeof SetMaskBitsNative) ||
+        !Same(MineItemCall - 5, MineItemCallNative, sizeof MineItemCallNative) ||
+        !InImage(MineVtableProcessCollision, 4) || *(DWORD*)MineVtableProcessCollision != MineProcessCollision)
     {
         printf("SkiFix: Item update code differs; not the stock 1.11 Tribes.exe.\n");
         return false;
@@ -340,17 +357,41 @@ bool Verify()
     return true;
 }
 
+// Every write keeps the bytes it replaced, so a failed write puts back the ones before it: mem.dll
+// unloads a plugin whose Activate fails, and nothing may be left pointing into it.
+struct Saved { DWORD at; DWORD size; BYTE bytes[20]; };
+Saved saved[16];
+int savedCount = 0;
+
 bool Write(DWORD at, const void* bytes, DWORD size)
 {
     DWORD old;
-    if (!VirtualProtect((void*)at, size, PAGE_EXECUTE_READWRITE, &old))
+    if (savedCount == _countof(saved) || size > sizeof saved[0].bytes ||
+        !VirtualProtect((void*)at, size, PAGE_EXECUTE_READWRITE, &old))
     {
-        printf("SkiFix: VirtualProtect failed at 0x%08lX.\n", at);
+        printf("SkiFix: cannot write at 0x%08lX.\n", at);
         return false;
     }
+    Saved& s = saved[savedCount++];
+    s.at = at; s.size = size; memcpy(s.bytes, (void*)at, size);
     memcpy((void*)at, bytes, size);
     VirtualProtect((void*)at, size, old, &old);
     return true;
+}
+
+void Rollback()
+{
+    while (savedCount)
+    {
+        Saved& s = saved[--savedCount];
+        DWORD old;
+        if (VirtualProtect((void*)s.at, s.size, PAGE_EXECUTE_READWRITE, &old))
+        {
+            memcpy((void*)s.at, s.bytes, s.size);
+            VirtualProtect((void*)s.at, s.size, old, &old);
+        }
+    }
+    FlushInstructionCache(GetCurrentProcess(), NULL, 0);
 }
 
 void PutDword(BYTE* p, DWORD value) { memcpy(p, &value, 4); }
@@ -392,6 +433,9 @@ bool Patch()
     if (!Write(ImageListCall, call, sizeof call)) return false;
     DWORD thunk = (DWORD)&ItemProcessCollisionThunk;
     if (!Write(ItemUpdateMaskByte, &PositionAndVelocity, 1) || !Write(ItemVtableProcessCollision, &thunk, 4)) return false;
+    BYTE mine[5] = {0xe8, 0, 0, 0, 0};
+    PutDword(mine + 1, thunk - (MineItemCall + 5));
+    if (!Write(MineItemCall, mine, sizeof mine)) return false;
     BYTE jump[7] = {0xe9, 0, 0, 0, 0, 0x90, 0x90};
     PutDword(jump + 1, (DWORD)&ItemContactThunk - (ContactStore + 5));
     if (!Write(ContactStore, jump, sizeof jump)) return false;
@@ -408,14 +452,19 @@ class SkiFixPlugin
 public:
     virtual bool Activate()
     {
-        if (!Verify() || !Patch()) return false;
+        if (!Verify()) return false;
+        if (!Patch())
+        {
+            Rollback();
+            return false;
+        }
         printf("SkiFix loaded: 8 collision passes per tick; players keep their speed if a tick runs out "
                "and touch triggers along the whole tick.\n");
         if (Same(ConsoleEvaluate, ConsoleEvaluateNative, sizeof ConsoleEvaluateNative) && InImage(ConsolePointer, 4) &&
             *(DWORD*)ConsolePointer)
         {
             Evaluate(HelloDefinition);
-            Evaluate("echo(\"SkiFix v7: answering SkiFix140 clients\");");
+            Evaluate("echo(\"SkiFix v8: answering SkiFix140 clients\");");
         }
         else
             printf("SkiFix: console not ready; SkiFix140 clients will not be told to match.\n");
@@ -426,7 +475,7 @@ public:
     double interfaceVersion = 4.0; // MSVC pads the vtable pointer to 8 for this double
     const char* name = "SkiFix";
     const char* name2 = "SkiFix";
-    const char* version = "7";
+    const char* version = "8";
     int flags = 1;
     bool active = false;
 };

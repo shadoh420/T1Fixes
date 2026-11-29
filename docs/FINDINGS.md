@@ -91,6 +91,12 @@ both solid and trigger images. Widening it for everything also makes fast player
 shapes they used to pass through, so to change only touches, add just the extra trigger images
 (what SkiFix does). This also has to run on the server, which decides flag touches.
 
+Adding only trigger images does not leave solid collision exactly as it was. When a trigger fires,
+`testImage` removes it by moving the last entry of the list into its slot. On stock that entry can
+be a solid, which then moves forward; with the extra triggers at the end, a trigger moves instead,
+so the later solids are tested in a different order than on stock. We measured no effect from this
+(the 300 ski trials below).
+
 **IceDagger (slow non-reg).** The flag sits in a channel 1.5 m below the hangar doorways, so a
 capper comes down onto it from above. A real 1.40 client on a stock 1.11 server, flung in from the
 doorways: a 55 m/s pass (about 53.7 m/s where it crossed the flag) with the feet 1.4 m above its
@@ -100,6 +106,10 @@ to within about one tick's travel. Client-less passes on stock also missed at 50
 doorway axis only) and at 70 m/s with the feet 1.7 m up (6 of 12), and SkiFix grabbed those. So
 the stock miss reaches down to about 50 m/s on this map. Why it starts lower here than on DangerousCrossing (height, approach
 direction or tick phase) is not yet measured.
+
+SkiFix also touches more grazing passes. In the client-less centre passes with the player 1.2 m to
+the side of the flag, stock touched 4 of 16 directions at 30 and 50 m/s, and SkiFix 6 to 8 of 16.
+Those passes graze the edge of the touch box, so on stock they depend on the tick phase.
 
 Also: `GameBase::scriptOnCollision` calls a script at most once per second for each toucher
 (`TimerCollisionTimeout = 1.0`), keyed by object pointer. A refused touch (for example outside the
@@ -129,11 +139,19 @@ client's copy was read from client memory and compared with the server's at the 
 | 160 ms ping, 2% loss: mean / worst | 1.6 m / 15.7 m | 0.6 m / 3.5 m | 0.6 m / 4.1 m |
 | 160 ms ping, 2% loss: biggest snaps | 16.3, 14.5, 7.5 m | 3.6, 1.7, 1.3 m | 4.0, 3.7, 2.4 m |
 
+These runs used SkiFix v5 and SkiFix140 v2. The bounce update and the client collision change they
+test are the same in the current versions; the later priority and wall changes were not in them.
+With 160 ms ping and loss the server fix alone did slightly better than
+server and client together (worst 3.5 against 4.1 m). The client fix helped on the clean link,
+where the server fix alone still had a 16.1 m worst error (a bounce the client calculated off a
+player in a different place) and both together had 5.2 m.
+
 With 160 ms ping and the server fix only, one of the 18 drops has no client samples, so that cell
 covers 17 drops. Without the moving players, stock on a clean link stays within about 0.6 m on
 average (worst 3.7 m); that run did not record whether the client window was in front.
 Sending updates ten times a second instead was tried and rejected: the average error barely changed,
-and every extra update added a visible 1–2 m correction (1 to 17 such snaps).
+and every extra update added a visible 1–2 m correction (1 to 17 such snaps). That trial had no
+moving players and did not record whether the client window was in front.
 
 **Fix.**
 
@@ -143,6 +161,27 @@ and every extra update added a visible 1–2 m correction (1 to 17 such snaps).
 - **Client (only with a SkiFix server):** the client's copies of items do not collide with players.
   The server sends the real bounce.
 
+Grenades and mines are `Mine`, a subclass of `Item` with its own vtable. `Mine::initResources` calls
+`Item::initResources`, so the client change covers them too, but `Mine::processCollision` calls
+`Item::processCollision` directly, past the server hook. Up to v7 (release v1.4), a client grenade
+therefore flew on through a player while the server's stopped there. v8 (release v1.5) sends the
+same update from Mine's call. On 1.11 a grenade that hits a player does not bounce back: it stops
+at the player and rests there in the air.
+
+Measured with 16 grenades thrown at 12–30 m/s at a standing player 3 m away, on a clean link, with
+a real client running SkiFix140 v5 (window in front for all samples). Every throw hit the player
+on the server.
+
+| | SkiFix v7 | SkiFix v8 |
+|---|---|---|
+| client copy past the server's: median / worst of the 16 throws | 1.9 / 3.0 m | 1.1 / 1.8 m |
+| mean error over the whole flight | 0.61 m | 0.39 m |
+| corrections over 1 m | 13 | 11 |
+
+On v7 the client was corrected about 0.1 s after the hit, by an update we did not trace, not by
+the once-a-second update. On v8 it was corrected one packet after the hit; the remaining error is
+the grenade's travel in that time.
+
 **Queued behind other updates.** Each packet to a client holds about 500 bytes. The ghost manager
 scores every pending update with `GameBase::getUpdatePriority`:
 
@@ -150,6 +189,7 @@ scores every pending update with `GameBase::getUpdatePriority`:
 - distance: ×0.4;
 - sideways speed in view: ×0.4;
 - type: ×0.2 (items 0.25, players 0.75);
+- ownership: +0.2 when the client's own player owns the object (for example a flag it threw);
 - +0.1 per packet already skipped.
 
 It fills the packet from the top. A flag behind the player or far away scores about 0.05–0.2,
@@ -161,7 +201,12 @@ order of updates, not their number.
 | 60 moving players in view, flag thrown behind the client (12 throws, 8 of which moved) | stock | SkiFix |
 |---|---|---|
 | where the client first shows the flag (median / worst distance into its flight, 8 moving throws) | 9.3 / 10.8 m | 1.6 / 2.5 m |
-| client against server afterwards (mean / worst) | 1.8 / 5.1 m | 0.1 / 0.9 m |
+| client against server afterwards (mean / worst), clocks aligned by best fit | 0.35 / 3.85 m | 0.1 / 0.9 m |
+
+On stock the best clock fit is 362 ms later than the throw starts give, because the client starts
+the flag late; the client copy then follows the server's path within 0.35 m on average. (Earlier
+versions of this table gave 1.8 / 5.1 m for stock: the fit was limited to ±150 ms, and stock's
+best fit lies outside it.)
 
 In the SkiFix run the client window was in front for 70 of 71 samples; the one miss came after the
 last throw had returned home. The SkiFix column has both the priority change and the bounce updates, so it does not show how much
@@ -172,7 +217,7 @@ of the gain is the priority change alone. The same throws were not run without t
 We found this in the source while we looked for the "flag warps into walls" reports, which we did
 not reproduce. No player we asked knows of it. It needs a carrier who is almost still, in the air
 and against a wall when the flag drops, so it is rare in play. A recorded demo on a stock server and
-a stock client shows the flag stay 2.4 m above the floor until something moves it.
+a stock client shows the flag stay 2.78 m above the floor until something moves it.
 
 **Cause.** `SimMovement::testRestCondition` puts an object to rest when `contact` is set and its
 velocity is below `forceSpeed * timeSlice * 2`. `SimMovement::processSurface` sets `contact` for any
@@ -180,10 +225,11 @@ surface the object moves into, walls included, and friction removes the sliding 
 touching only a wall therefore comes to rest in mid air. The zeroing of velocity there is commented
 out, so a stuck flag still reports its last velocity.
 
-**Measured** (DangerousCrossingLT, tank17 base): 44 drops from the air next to 11 walls. On stock,
-11 flags (all those dropped slowly while moving along or away from the wall) stayed in the air 2.9 m
-above the floor with a corner inside the wall, and fell as soon as they were moved. With SkiFix, all
-44 fell to the floor. Of 240 drops from the floor, 17 were up to 0.24 m apart on stock and SkiFix
+**Measured** (DangerousCrossingLT, tank17 base, no client): 44 drops from the air next to 11 walls,
+from a thrower held still 0.3 m from the wall, half thrown slowly (speed 10) and half fast. On stock,
+18 of the 22 slow throws stayed in the air and fell as soon as they were moved: 11 about 2.9 m above
+the floor with a corner inside the wall (they fell 2.3 to 2.8 m when woken), 7 lower down (they fell
+0.6 to 0.84 m). With SkiFix, all 44 fell to the floor. Of 240 drops from the floor, 17 were up to 0.24 m apart on stock and SkiFix
 at the 3 s check; after the wake probe all 240 were within 0.03 m (39 of them still not at rest, on
 both builds, so these are not all final resting places).
 
@@ -211,6 +257,7 @@ both builds, so these are not all final resting places).
 | Collision image | `SimCollisionImage` trigger flag at byte `+0xd` |
 | Console | object `[0x6583c4]`; evaluate `0x5f41a8` (eax console, edx text, ecx echo, 2 stack args) |
 | Item | vtable `0x61ad80`; `processCollision` `0x45199c` (slot `0xb8`); `throwSource` `+0x878` |
+| Mine (grenades, mines) | vtable `0x61b270`; `processCollision` `0x4589ec` (slot `0xb8`), which calls `Item::processCollision` at `0x458bcd` |
 | Item update | once-a-second update `0x451729` (`fadd [0x61aca0]` = 1.0, `setMaskBits(8)` at `0x45172f`) |
 | Item masks | Position `0x8`, Rotation `0x10`, Velocity `0x20`; `setMaskBits` `0x50a3e8` (eax this, edx mask) |
 | Update priority | `GameBase::getUpdatePriority` `0x4488e8` (eax this, edx camInfo, ecx mask, [esp+4] skips, `ret 4`); Item vtable slot 23 (`0x61addc`) |
@@ -224,12 +271,12 @@ both builds, so these are not all final resting places).
 | `setPosition` retry compare / exhaustion | `0x52fcee` / `0x52fcf8` |
 | `stepPosition` retry load / exhaustion | `0x5301f9` / `0x530215` (the loop runs while passes < count + 1) |
 | `updateMove` fallback | `0x4bb34f` (`call 0x5305b0` = `setRotation`, thiscall, `ret 8`), after the failed `stepPosition` |
-| `stepPosition` escape pass | `0x52fef1` (`cmp eax, [ebp+0x204]`: on the pass equal to the count, the target is nudged up by \|v\|/50) |
+| `stepPosition` escape pass | `0x52fef1` (`cmp eax, [ebp+0x204]`: on the pass equal to the count, \|v\|/50 is added to the z of the velocity that sets that pass's target, target = p + v' × the time left); skipped to `0x52ffda` |
 | Fields | lVelocity `+0x1a8`, aVelocity `+0x1cc`, flags `+0x178`, retry count `+0x204` |
 | Player vtable | `0x65cea4` (RTTI `.?AVPlayer@@`, locator `0x6a0d78`) |
 | `onConnection(Accepted);` evals | pushes at `0x442b9b` and `0x44356d` |
 | Console | object `[0x6e284c]`; `addVariable` `0x403560`; `evaluate` `0x403aa0` (both `ret 0x10`) |
-| Item collision masks | server `[0x6d1974]`, client `[0x6d1978]` (both `0x20c00086`); loaded in `Item::initResources` at `0x49e3f0` |
+| Item collision masks | server `[0x6d1974]`, client `[0x6d1978]` (both `0x20c00086`); loaded in `Item::initResources` at `0x49e3f0` (also run for `Mine`) |
 
 ## 6. Test results
 
@@ -239,24 +286,28 @@ Ping and loss were added with clumsy (WinDivert). The flag-warp numbers are in s
 **Without a client.** 300 seeded ski trials: client-less light armour flung at 20–130 m/s across the
 tank17 base, with stock and SkiFix servers run side by side. The stock server is deterministic.
 
-| 300 trials | stock | SkiFix |
-|---|---|---|
-| dead stops | 30 | 12 |
-| stopped only on stock | | 18 |
-| stopped only with SkiFix | | 0 |
-| one-tick speed jumps | 8 | 20 |
-| stop-start jitter | 2 | 4 |
+| 300 trials | stock | SkiFix v2 and v3 | SkiFix v7 and v8 |
+|---|---|---|---|
+| dead stops | 30 | 12 | 13 |
+| stopped only on stock | | 18 | 17 |
+| stopped only with SkiFix | | 0 | 0 |
+| one-tick speed jumps | 8 | 20 | 19 |
+| stop-start jitter | 2 | 4 | 6 |
 
-Of SkiFix's 12 remaining stops, 8 follow the stock path up to the start of the stopping tick and 7
+v8 gave the same positions as v7 in all 300 trials (one log line was missing in the v8 run). The
+extra v7 stop is trial 111: with the fallback at rest it pauses for two ticks and then goes on at
+its kept speed. Of the 13 stops, 8 follow the stock path up to the start of the stopping tick and 7
 through its end; 7 trials with a stop are identical to stock from start to end. Those are position
-comparisons: the 8 also stop on stock, so SkiFix does not cause them. The cause of all 12 stops was
+comparisons: the 8 also stop on stock, so SkiFix does not cause them. The cause of the stops was
 not examined.
 
 Flag passes through flag1 on its stand, 16 tick phases per speed: stock grabbed 16/12/10 at
 70/100/130 m/s; SkiFix grabbed 16/16/16, with no repeat touches.
 
 **With a real 1.40 client connected.** The server drives the client's own player; the real flag
-script decides each grab.
+script decides each grab. The 18 ski paths are not a random sample: they are the client-less
+trials that stopped on stock and not with SkiFix in an earlier 300-trial run, picked to see whether
+a real client changes that. Over all 300 client-less trials the counts are in the table above.
 
 | | stock | SkiFix |
 |---|---|---|
@@ -276,6 +327,30 @@ escape pass. v3 runs 8 passes and skips the escape pass when active (checked in 
 the same test with a v3 client and the current (v6) server, the client predicted 17 exhaustions with
 velocity kept and none as dead stops, and the server results matched the v1/v4 run (16/16/16 grabs,
 1 of 18 ski paths stopped). Both plugins changed between those runs, so 11 against 17 is not a
-client-only comparison. The counters show only that the patch is active. A pass-by-pass comparison
+client-only comparison. With v7 and SkiFix140 v4, and again with v8 and SkiFix140 v5, the server
+results were the same (48/48 grabs, 1 of 18 ski paths stopped); the client counted 20 and 9
+exhaustions kept, none as dead stops, so the count varies from run to run. In the v5 run the
+client's `setRotation` call at `0x4bb34f` was read back and goes to the plugin (the v4 run did
+not read that call). The counters
+show only that the patch is active. A pass-by-pass comparison
 of client and server has not been made, and the two binaries still do their sub-step arithmetic
 differently.
+
+## 7. Known limits
+
+- **SkiFix140 applies its item change only to new copies.** The client's copy of an item loses
+  player collision when it is created. Items the client received before the server's answer to
+  the handshake keep stock collision until they are sent again.
+- **The wall rule is server-only.** A client's own copy of a flag can still rest against a wall
+  until the server's next update moves it. A stock client stayed within 0.05 m on average of a
+  SkiFix server in the wall test, so the client was left unchanged.
+- **Grenades and mines** (`Mine`) have their own vtable, so the faster updates for moving items and
+  the wall rule do not cover them. Only the bounce update does (from v8). A v1.5 client on a server
+  older than v8 still shows a grenade pass through a player until the server corrects it.
+- **The extra trigger images come from the tick's start and end boxes.** A retry pass deflected
+  sideways inside the tick can cross a trigger neither box reached. Our Unity port instead widens
+  the box by |v|·dt around the end point, which falls short of the tick's start when heavy drag
+  slowed the body within the tick.
+- **8 collision passes and the update priority apply to everything.** The retry count is raised for
+  every moving object (vehicles included), and the priority boost for every moving item. Vehicles
+  were not tested.

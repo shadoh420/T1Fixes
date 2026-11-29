@@ -71,7 +71,8 @@ __declspec(naked) static void StepRetry() {
 }
 
 // stepPosition escape pass: cmp eax, [ebp+0x204] / jne. On the pass equal to the stored count,
-// 1.40 nudges the target up by |v|/50. The 1.11 server has no such pass, so skip it when active.
+// 1.40 adds |v|/50 to the z of the velocity it uses for that pass's target (target = p + v' * the
+// time left). The 1.11 server has no such pass, so skip it when active.
 static DWORD EscapeResume = 0x52fefd;
 static DWORD EscapeSkip = 0x52ffda;
 __declspec(naked) static void StepEscape() {
@@ -175,9 +176,11 @@ __declspec(naked) static void StepStop() {
 }
 
 // Item::initResources, ghost branch: mov eax, [0x6d1978] (the client item collision mask). With a
-// SkiFix server, the client's copy of a flag or item no longer collides with players: a player is
-// never in exactly the same place on the client as on the server, so the copies split and the
-// client's flag warped back up to a second later. A SkiFix server sends the real bounce at once.
+// SkiFix server, the client's copy of a flag or item (grenades and mines too: Mine::initResources
+// calls this) no longer collides with players: a player is never in exactly the same place on the
+// client as on the server, so the copies split and the client's flag warped back up to a second
+// later. A SkiFix server sends the real bounce at once (for grenades and mines from server v8).
+// Only ghosts created after the server's answer get the mask; earlier ones keep stock collision.
 static DWORD ItemMaskResume = 0x49e3f5;
 __declspec(naked) static void ItemClientMask() {
     __asm {
@@ -217,78 +220,128 @@ __declspec(naked) static void Evaluate(const char*) {
 }
 
 struct Check { DWORD va; const char* bytes; int length; };
+// The console calls first: Verify() echoes a mismatch only when all of these matched.
+static const int ConsoleChecks = 4;
 static const Check Expected[] = {
+    {0x403560, "\x8b\x44\x24\x10\x8b\x4c\x24\x0c", 8},            // addVariable
+    {0x403aa0, "\x64\xa1\x00\x00\x00\x00\x6a\xff", 8},            // evaluate
+    {0x442b9b, "\x68\xb0\xbf\x64\x00\xe8", 6},                    // push "onConnection(Accepted);"
+    {0x44356d, "\x68\xb0\xbf\x64\x00\xe8", 6},
     {0x52eb7c, "\xc7\x86\x04\x02\x00\x00", 6},                    // SimMovement() retry count store
     {0x52fcee, "\x3b\xb5\x04\x02\x00\x00\x7c\xa9", 8},            // setPosition retry compare
     {0x5301f9, "\x8b\x8d\x04\x02\x00\x00\xd9\x5c\x24\x14", 10},   // stepPosition retry load
-    {0x52fef1, "\x3b\x85\x04\x02\x00\x00\x0f\x85\xdd\x00\x00\x00", 12}, // stepPosition escape-pass test
+    {0x52fef1, "\x3b\x85\x04\x02\x00\x00\x0f\x85\xdd\x00\x00\x00\x8b\x4c\x24\x40", 16}, // escape-pass test, EscapeResume
+    {0x52ffda, "\x8b\x7c\x24\x44", 4},                            // EscapeSkip
     {0x4bb346, "\x6a\x01\x8d\x44\x24\x64\x50\x8b\xcd\xe8\x5c\x52\x07\x00", 14}, // updateMove: call setRotation
-    {0x52fcf8, "\x81\x8d\x78\x01\x00\x00\x80\x00\x00\x00\xd9\x95\xa8\x01\x00\x00", 16},
-    {0x52fd2d, "\xc6\x85\xe5\x01\x00\x00\x01", 7},
-    {0x530215, "\x81\x8d\x78\x01\x00\x00\x80\x00\x00\x00", 10},
-    {0x53022f, "\xd9\x95\xa8\x01\x00\x00\x8d\x4c\x24\x2c", 10},
-    {0x53025a, "\xc6\x85\xe5\x01\x00\x00\x01", 7},
-    {0x442b9b, "\x68\xb0\xbf\x64\x00\xe8", 6},                    // push "onConnection(Accepted);"
-    {0x44356d, "\x68\xb0\xbf\x64\x00\xe8", 6},
-    {0x403560, "\x8b\x44\x24\x10\x8b\x4c\x24\x0c", 8},            // addVariable
-    {0x403aa0, "\x64\xa1\x00\x00\x00\x00\x6a\xff", 8},            // evaluate
+    {0x5305b0, "\x83\xec\x34\x56", 4},                            // setRotation
+    // setPosition exhaustion, all of the replaced range and the resume instruction
+    {0x52fcf8, "\x81\x8d\x78\x01\x00\x00\x80\x00\x00\x00\xd9\x95\xa8\x01\x00\x00\xd9\x95\xac\x01\x00\x00"
+               "\x8d\x4c\x24\x10\xd9\x95\xb0\x01\x00\x00\x51\xd9\x95\xcc\x01\x00\x00\x8b\xcd\xd9\x95\xd0"
+               "\x01\x00\x00\xd9\x9d\xd4\x01\x00\x00\xc6\x85\xe5\x01\x00\x00\x01", 60},
+    // stepPosition exhaustion, the same
+    {0x530215, "\x81\x8d\x78\x01\x00\x00\x80\x00\x00\x00\x8d\x85\xa0\x00\x00\x00\x50\x8b\xcd\xe8\x13\xd9"
+               "\xff\xff\xd9\xee\xd9\x95\xa8\x01\x00\x00\x8d\x4c\x24\x2c\xd9\x95\xac\x01\x00\x00\x51\xd9"
+               "\x95\xb0\x01\x00\x00\x8b\xcd\xd9\x95\xcc\x01\x00\x00\xd9\x95\xd0\x01\x00\x00\xd9\x9d\xd4"
+               "\x01\x00\x00\xc6\x85\xe5\x01\x00\x00\x01", 76},
     {0x65cea0, "\x78\x0d\x6a\x00", 4},                            // Player vtable[-1] = locator
     {0x49e3f0, "\xa1\x78\x19\x6d\x00\x89\x86\x00\x02\x00\x00", 11}, // Item ghost collision mask
     {0x6d1978, "\x86\x00\xc0\x20", 4},                            // ... = 0x20c00086
 };
 
-static bool Verify() {
-    for (const Check& c : Expected)
-        if (memcmp((const void*)c.va, c.bytes, c.length) != 0) {
-            char line[160];
-            sprintf_s(line, "echo(\"SkiFix140: unexpected bytes at %08lx, not the 1.40 retail client; nothing patched\");", c.va);
-            if (*(DWORD*)ConsoleObject && memcmp((const void*)0x403aa0, "\x64\xa1\x00\x00", 4) == 0)
-                Evaluate(line);
-            return false;
-        }
-    return true;
+// Only addresses inside this exe, loaded at its fixed base, are read: the DLL can be loaded by any
+// program in the folder that looks up a host name.
+static bool InImage(DWORD va, DWORD size) {
+    BYTE* base = (BYTE*)GetModuleHandleA(NULL);
+    if ((DWORD)base != 0x400000) return false;
+    IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+    return va >= 0x400000 && va + size <= 0x400000 + nt->OptionalHeader.SizeOfImage;
 }
 
-static void Write(DWORD va, const void* bytes, int length) {
+static bool Same(const Check& c) {
+    return InImage(c.va, c.length) && memcmp((const void*)c.va, c.bytes, c.length) == 0;
+}
+
+static bool ConsoleReady() {
+    return InImage(ConsoleObject, 4) && *(DWORD*)ConsoleObject;
+}
+
+static bool Verify() {
+    for (int i = 0; i < _countof(Expected); i++)
+        if (!Same(Expected[i])) {
+            char line[160];
+            sprintf_s(line, "echo(\"SkiFix140: unexpected bytes at %08lx, not the 1.40 retail client; nothing patched\");",
+                      Expected[i].va);
+            bool console = i >= ConsoleChecks && ConsoleReady();
+            for (int j = 0; j < ConsoleChecks && console; j++) console = Same(Expected[j]);
+            if (console)
+                Evaluate(line);
+            else
+                OutputDebugStringA(line);
+            return false;
+        }
+    return InImage(ConsoleObject, 4);
+}
+
+// Every write keeps the bytes it replaced, so a failed write puts back the ones before it.
+struct Saved { DWORD va; int length; BYTE bytes[64]; };
+static Saved saved[16];
+static int savedCount = 0;
+
+static bool Write(DWORD va, const void* bytes, int length) {
     DWORD old;
-    VirtualProtect((void*)va, length, PAGE_EXECUTE_READWRITE, &old);
+    if (savedCount == _countof(saved) || length > (int)sizeof saved[0].bytes ||
+        !VirtualProtect((void*)va, length, PAGE_EXECUTE_READWRITE, &old))
+        return false;
+    Saved& s = saved[savedCount++];
+    s.va = va; s.length = length; memcpy(s.bytes, (void*)va, length);
     memcpy((void*)va, bytes, length);
     VirtualProtect((void*)va, length, old, &old);
     FlushInstructionCache(GetCurrentProcess(), (void*)va, length);
+    return true;
+}
+
+static void Rollback() {
+    while (savedCount) {
+        Saved& s = saved[--savedCount];
+        DWORD old;
+        if (VirtualProtect((void*)s.va, s.length, PAGE_EXECUTE_READWRITE, &old)) {
+            memcpy((void*)s.va, s.bytes, s.length);
+            VirtualProtect((void*)s.va, s.length, old, &old);
+        }
+    }
+    FlushInstructionCache(GetCurrentProcess(), NULL, 0);
 }
 
 // jmp target, then NOPs to the end of the replaced range.
-static void Jump(DWORD va, int length, void* target) {
+static bool Jump(DWORD va, int length, void* target) {
     BYTE code[64];
     code[0] = 0xe9;
     *(DWORD*)(code + 1) = (DWORD)target - (va + 5);
     memset(code + 5, 0x90, length - 5);
-    Write(va, code, length);
+    return Write(va, code, length);
 }
 
-static void Patch() {
-    Jump(0x52fcee, 6, SetPositionRetry);
-    Jump(0x5301f9, 6, StepRetry);
-    Jump(0x52fef1, 12, StepEscape);
+static bool Patch() {
     BYTE call[5] = {0xe8};
     *(DWORD*)(call + 1) = (DWORD)&FallbackThunk - (0x4bb34f + 5);
-    Write(0x4bb34f, call, 5);
-    Jump(0x52fd02, 0x52fd2d - 0x52fd02, SetPositionStop);
-    Jump(0x53022f, 0x53025a - 0x53022f, StepStop);
-    Jump(0x49e3f0, 5, ItemClientMask);
     DWORD text = (DWORD)AcceptedEval;
-    Write(0x442b9c, &text, 4);
-    Write(0x44356e, &text, 4);
+    if (!Jump(0x52fcee, 6, SetPositionRetry) || !Jump(0x5301f9, 6, StepRetry) || !Jump(0x52fef1, 12, StepEscape) ||
+        !Write(0x4bb34f, call, 5) || !Jump(0x52fd02, 0x52fd2d - 0x52fd02, SetPositionStop) ||
+        !Jump(0x53022f, 0x53025a - 0x53022f, StepStop) || !Jump(0x49e3f0, 5, ItemClientMask) ||
+        !Write(0x442b9c, &text, 4) || !Write(0x44356e, &text, 4)) {
+        Rollback();
+        return false;
+    }
     AddVariable("SkiFix::active", ConsoleInt, &g_active);
     AddVariable("SkiFix::keptStops", ConsoleInt, &g_kept);
     AddVariable("SkiFix::zeroedStops", ConsoleInt, &g_zeroed);
     Evaluate(RemoteDefinition);
+    return true;
 }
 
 BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID) {
-    if (reason == DLL_PROCESS_ATTACH && Verify() && *(DWORD*)ConsoleObject) {
-        Patch();
-        Evaluate("echo(\"SkiFix140 v4 loaded (off until a SkiFix server enables it)\");");
-    }
+    if (reason == DLL_PROCESS_ATTACH && Verify() && ConsoleReady())
+        Evaluate(Patch() ? "echo(\"SkiFix140 v5 loaded (off until a SkiFix server enables it)\");"
+                         : "echo(\"SkiFix140: a patch write failed; nothing patched\");");
     return TRUE;
 }
