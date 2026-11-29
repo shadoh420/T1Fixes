@@ -1,0 +1,264 @@
+// SkiFix: Tribes 1.11 server plugin for mem.dll's PluginLoader (stock 1.11 Tribes.exe).
+//
+// The ski bug: SimMovement::stepPosition walks each 32 ms tick in sub-steps and every collision
+// response costs a retry pass. When the passes run out it keeps the last clear position and sets
+// lVelocity to zero, so a fast skier crossing several terrain faces in one tick, or wedged between
+// a slope and a wall, stops dead. SimMovement::setPosition (run by setRotation after a failed step)
+// has the same block. This plugin skips that zeroing for players only; items, flags, vehicles and
+// debris keep the native behaviour. Position handling is unchanged. It also raises the passes per
+// tick from 3 to 8 for every moving object, so most pockets resolve inside the tick; without that,
+// an exhausted tick leaves the player in place for one tick and tight pockets release in bursts.
+//
+// Flag non-reg at speed: a player's per-tick candidate list also covers the start of the tick,
+// for trigger images only (flags, dropped items, station triggers); see ImageListThunk.
+//
+// Install: copy SkiFix.dll to plugins\ and add  $PluginLoader::SkiFix = True;  to
+// plugins\scripts\PluginLoader.cs. Every byte it relies on is checked first; on any mismatch it
+// changes nothing and declines to load (mem.dll then unloads it).
+//
+// Build: build.cmd (32-bit, static CRT).
+
+#include <windows.h>
+#include <stdio.h>
+#include <string.h>
+
+namespace {
+
+const DWORD PlayerVtable = 0x60fd88;           // stored by Player's constructor (0x40f78e)
+const DWORD PlayerProcessCollision = 0x416598; // its vtable slot 0xb8, which stepPosition calls
+
+// lea eax,[ebx+0x194]; xor edx,edx; xor ecx,ecx; mov [eax],edx; xor edx,edx;
+// mov [eax+4],ecx; mov [eax+8],edx        -> lVelocity = 0 (ebx = this)
+const BYTE ZeroVelocity[20] = {0x8d, 0x83, 0x94, 0x01, 0x00, 0x00, 0x33, 0xd2, 0x33, 0xc9,
+                               0x89, 0x10, 0x33, 0xd2, 0x89, 0x48, 0x04, 0x89, 0x50, 0x08};
+// The next instruction, lea eax,[ebx+0x1b8] (aVelocity = 0), re-zeroes eax/ecx/edx itself.
+const BYTE NextInstruction[6] = {0x8d, 0x83, 0xb8, 0x01, 0x00, 0x00};
+const BYTE PlayerVtableStore[6] = {0xc7, 0x03, 0x88, 0xfd, 0x60, 0x00}; // mov [ebx],0x60fd88
+
+struct Site { DWORD at; const char* name; };
+const Site Sites[] = {{0x505cf6, "SimMovement::stepPosition"}, {0x5059d2, "SimMovement::setPosition"}};
+
+// SimMovement constructor: mov dword ptr [ebx+0x1f0],3 (collisionRetryCount). Raised to 8 for every
+// moving object, as TribesXT's 1.40 skiBugFix does, so most pockets resolve inside the tick
+// instead of exhausting. Objects built before the plugin activates keep 3.
+const DWORD RetryCountStore = 0x504594;
+const BYTE RetryCountNative[10] = {0xc7, 0x83, 0xf0, 0x01, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00};
+const BYTE RetryCount = 8;
+
+// Flag non-reg at speed: stepPosition builds its candidate list once per tick with the virtual
+// getImageList(&target.p, &list), a box at the tick's end extended forward by v*dt, so the start of a
+// fast tick is never tested against small objects. For players, the hook calls it again from the
+// tick's start (transform.p) and keeps only the new trigger images (flags, dropped items, station
+// triggers). Solid collision is unchanged.
+// lea ecx,[ebp-0x48] (&info.imageList); lea edx,[ebp+0x38] (&target.p); call [esi+0xd0]
+const DWORD ImageListCall = 0x505aea;
+const BYTE ImageListCallNative[12] = {0x8d, 0x4d, 0xb8, 0x8d, 0x55, 0x38, 0xff, 0x96, 0xd0, 0x00, 0x00, 0x00};
+
+// Darkstar Vector<SimMovement::ObjectImage>; SimCollisionImage::trigger is the byte at +0xd
+// (testImage 0x506c97).
+struct ObjectImage { void* object; BYTE* image; };
+struct ImageVector { int count; int size; short block; short flags; ObjectImage* array; };
+
+extern "C" void __cdecl KeepNewTriggers(ImageVector* list, int firstNew)
+{
+    int kept = firstNew;
+    for (int i = firstNew; i < list->count; i++)
+    {
+        ObjectImage entry = list->array[i];
+        if (!entry.image || !entry.image[0xd]) continue;
+        bool duplicate = false;
+        for (int j = 0; j < kept && !duplicate; j++)
+            duplicate = list->array[j].object == entry.object && list->array[j].image == entry.image;
+        if (!duplicate) list->array[kept++] = entry;
+    }
+    list->count = kept;
+}
+
+// Called in place of "call [esi+0xd0]": eax = this, edx = &target.p, ecx = &imageList (Borland
+// register convention; ebx, esi, edi and ebp must survive).
+__declspec(naked) void ImageListThunk()
+{
+    __asm {
+        push ebx
+        push esi
+        push edi
+        push ebp
+        mov ebx, eax
+        mov edi, ecx
+        mov esi, [eax]
+        call dword ptr [esi + 0xd0]         // the native list from the tick's end
+        cmp dword ptr [ebx], 0x60fd88       // players only
+        jne done
+        mov ebp, [edi]                      // first new entry
+        mov eax, ebx
+        lea edx, [ebx + 0xbc]               // &transform.p (transform at +0x94, p at +0x28)
+        mov ecx, edi
+        mov esi, [ebx]
+        call dword ptr [esi + 0xd0]         // append the list from the tick's start
+        push ebp
+        push edi
+        call KeepNewTriggers
+        add esp, 8
+    done:
+        pop ebp
+        pop edi
+        pop esi
+        pop ebx
+        ret
+    }
+}
+
+// Client handshake: a 1.40 client with SkiFix140 sends remoteEval(2048, SkiFixHello) on connect, and
+// this answer switches on its matching prediction. Defined only while this plugin is active.
+const DWORD ConsolePointer = 0x6583c4;  // CMDConsole* (0x5f3c8c returns it)
+const DWORD ConsoleEvaluate = 0x5f41a8; // eax = console, edx = text, ecx = echo, 2 stack args (ret 8)
+const BYTE ConsoleEvaluateNative[8] = {0x55, 0x8b, 0xec, 0x53, 0x56, 0x57, 0x8b, 0xf2};
+const char HelloDefinition[] = "function remoteSkiFixHello(%clientId) { remoteEval(%clientId, SkiFix, 1); }";
+
+__declspec(naked) void Evaluate(const char*)
+{
+    __asm {
+        push ebx
+        mov edx, [esp + 8]
+        push 0
+        push 0
+        mov eax, dword ptr ds:[0x6583c4]
+        xor ecx, ecx
+        mov ebx, 0x5f41a8
+        call ebx
+        pop ebx
+        ret
+    }
+}
+
+bool InImage(DWORD at, DWORD size)
+{
+    BYTE* base = (BYTE*)GetModuleHandleA(NULL);
+    IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+    return (DWORD)base == 0x400000 && at >= 0x400000 && at + size <= 0x400000 + nt->OptionalHeader.SizeOfImage;
+}
+
+bool Same(DWORD at, const BYTE* bytes, DWORD size) { return InImage(at, size) && memcmp((void*)at, bytes, size) == 0; }
+
+bool Verify()
+{
+    if (!Same(0x40f78e, PlayerVtableStore, sizeof PlayerVtableStore) || !InImage(PlayerVtable + 0xb8, 4) ||
+        *(DWORD*)(PlayerVtable + 0xb8) != PlayerProcessCollision)
+    {
+        printf("SkiFix: Player vtable not where expected; not the stock 1.11 Tribes.exe.\n");
+        return false;
+    }
+    for (const Site& site : Sites)
+        if (!Same(site.at, ZeroVelocity, sizeof ZeroVelocity) ||
+            !Same(site.at + sizeof ZeroVelocity, NextInstruction, sizeof NextInstruction))
+        {
+            printf("SkiFix: %s bytes differ at 0x%08lX; not the stock 1.11 Tribes.exe.\n", site.name, site.at);
+            return false;
+        }
+    if (!Same(RetryCountStore, RetryCountNative, sizeof RetryCountNative))
+    {
+        printf("SkiFix: collisionRetryCount store differs at 0x%08lX; not the stock 1.11 Tribes.exe.\n", RetryCountStore);
+        return false;
+    }
+    if (!Same(ImageListCall - 6, ImageListCallNative, sizeof ImageListCallNative))
+    {
+        printf("SkiFix: getImageList call differs at 0x%08lX; not the stock 1.11 Tribes.exe.\n", ImageListCall);
+        return false;
+    }
+    return true;
+}
+
+bool Write(DWORD at, const void* bytes, DWORD size)
+{
+    DWORD old;
+    if (!VirtualProtect((void*)at, size, PAGE_EXECUTE_READWRITE, &old))
+    {
+        printf("SkiFix: VirtualProtect failed at 0x%08lX.\n", at);
+        return false;
+    }
+    memcpy((void*)at, bytes, size);
+    VirtualProtect((void*)at, size, old, &old);
+    return true;
+}
+
+void PutDword(BYTE* p, DWORD value) { memcpy(p, &value, 4); }
+
+// cmp dword ptr [ebx],PlayerVtable / je resume / three "mov dword ptr [ebx+off],0" / jmp resume
+BYTE* BuildStub(BYTE* stub, DWORD resume)
+{
+    BYTE* p = stub;
+    *p++ = 0x81; *p++ = 0x3b; PutDword(p, PlayerVtable); p += 4;
+    *p++ = 0x74; *p++ = 30;                         // je over the three 10-byte stores
+    for (DWORD offset = 0x194; offset <= 0x19c; offset += 4)
+    {
+        *p++ = 0xc7; *p++ = 0x83; PutDword(p, offset); p += 4; PutDword(p, 0); p += 4;
+    }
+    *p++ = 0xe9; PutDword(p, resume - (DWORD)(p + 4)); p += 4;
+    return p;
+}
+
+bool Patch()
+{
+    BYTE* stubs = (BYTE*)VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!stubs) { printf("SkiFix: VirtualAlloc failed.\n"); return false; }
+    BYTE* next = stubs;
+    for (const Site& site : Sites)
+    {
+        BYTE* stub = next;
+        next = BuildStub(stub, site.at + sizeof ZeroVelocity);
+        BYTE code[sizeof ZeroVelocity];
+        memset(code, 0x90, sizeof code);            // nop the rest of the zeroing block
+        code[0] = 0xe9; PutDword(code + 1, (DWORD)stub - (site.at + 5));
+        if (!Write(site.at, code, sizeof code)) return false;
+    }
+    if (!Write(RetryCountStore + 6, &RetryCount, 1)) return false;
+    BYTE call[6] = {0xe8, 0, 0, 0, 0, 0x90};
+    PutDword(call + 1, (DWORD)&ImageListThunk - (ImageListCall + 5));
+    if (!Write(ImageListCall, call, sizeof call)) return false;
+    FlushInstructionCache(GetCurrentProcess(), NULL, 0);
+    return true;
+}
+
+// mem.dll's plugin object: vtable[0] is a thiscall bool activate(); [+8] must be the double 4.0;
+// [+0x10]/[+0x14] the name; [+0x1c] bit 1 = load on a server (as Extras and DoSFix).
+class SkiFixPlugin
+{
+public:
+    virtual bool Activate()
+    {
+        if (!Verify() || !Patch()) return false;
+        printf("SkiFix loaded: 8 collision passes per tick; players keep their speed if a tick runs out "
+               "and touch triggers along the whole tick.\n");
+        if (Same(ConsoleEvaluate, ConsoleEvaluateNative, sizeof ConsoleEvaluateNative) && InImage(ConsolePointer, 4) &&
+            *(DWORD*)ConsolePointer)
+        {
+            Evaluate(HelloDefinition);
+            Evaluate("echo(\"SkiFix v4: answering SkiFix140 clients\");");
+        }
+        else
+            printf("SkiFix: console not ready; SkiFix140 clients will not be told to match.\n");
+        return true;
+    }
+    virtual ~SkiFixPlugin() {}
+
+    double interfaceVersion = 4.0; // MSVC pads the vtable pointer to 8 for this double
+    const char* name = "SkiFix";
+    const char* name2 = "SkiFix";
+    const char* version = "4";
+    int flags = 1;
+    bool active = false;
+};
+
+static_assert(sizeof(void*) == 4, "Build SkiFix as 32-bit.");
+static_assert(offsetof(SkiFixPlugin, interfaceVersion) == 8 && offsetof(SkiFixPlugin, name) == 0x10 &&
+              offsetof(SkiFixPlugin, flags) == 0x1c, "mem.dll plugin layout");
+
+SkiFixPlugin* plugin;
+
+} // namespace
+
+extern "C" __declspec(dllexport) SkiFixPlugin* getPlugin()
+{
+    if (!plugin) plugin = new SkiFixPlugin;
+    return plugin;
+}
