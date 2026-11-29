@@ -35,6 +35,9 @@ static DWORD StepRetryResume = 0x5301ff;
 static DWORD SetPositionStopResume = 0x52fd2d;    // mov byte ptr [ebp+0x1e5], 1
 static DWORD StepStopResume = 0x53025a;
 
+// Vehicles (type VehicleObjectType 1 << 29 at +0x50, set by the Vehicle constructor 0x4e59fd) keep
+// the stock passes and escape pass, as the SkiFix server keeps their stock 3 passes.
+
 // SimMovement::setPosition retry loop: cmp esi, [ebp+0x204] -> count is max(count, 8) when active.
 __declspec(naked) static void SetPositionRetry() {
     __asm {
@@ -42,6 +45,8 @@ __declspec(naked) static void SetPositionRetry() {
         mov eax, dword ptr [ebp + 0x204]
         cmp dword ptr [g_active], 0
         je compare
+        test dword ptr [ebp + 0x50], 0x20000000
+        jnz compare
         cmp eax, 8
         jge compare
         mov eax, 8
@@ -60,6 +65,8 @@ __declspec(naked) static void StepRetry() {
         mov ecx, dword ptr [ebp + 0x204]
         cmp dword ptr [g_active], 0
         je done
+        test dword ptr [ebp + 0x50], 0x20000000
+        jnz done
         cmp ecx, 8
         jge less
         mov ecx, 8
@@ -78,7 +85,10 @@ static DWORD EscapeSkip = 0x52ffda;
 __declspec(naked) static void StepEscape() {
     __asm {
         cmp dword ptr [g_active], 0
-        jne skip
+        je stock
+        test dword ptr [ebp + 0x50], 0x20000000
+        jz skip
+    stock:
         cmp eax, dword ptr [ebp + 0x204]
         jne skip
         jmp dword ptr [EscapeResume]
@@ -175,21 +185,48 @@ __declspec(naked) static void StepStop() {
     }
 }
 
-// Item::initResources, ghost branch: mov eax, [0x6d1978] (the client item collision mask). With a
-// SkiFix server, the client's copy of a flag or item (grenades and mines too: Mine::initResources
-// calls this) no longer collides with players: a player is never in exactly the same place on the
-// client as on the server, so the copies split and the client's flag warped back up to a second
-// later. A SkiFix server sends the real bounce at once (for grenades and mines from server v8).
-// Only ghosts created after the server's answer get the mask; earlier ones keep stock collision.
-static DWORD ItemMaskResume = 0x49e3f5;
+// With a SkiFix server, the client's copy of a flag, item, grenade or mine no longer collides with
+// players: a player is never in exactly the same place on the client as on the server, so the
+// copies split and the client's flag warped back up to a second later. A SkiFix server sends the
+// real bounce at once (for grenades and mines from server v8). The change is made where the copy
+// builds its collision list, SimMovement::getImageList (0x52f7a0, vtable slot 0xd0 of Item and
+// Mine): mov ecx, [ebx+0x200] (collisionMask). A ghost (netFlags +0x54 bit 1) of type Item
+// (1 << 21) or Mine (1 << 26) loses SimPlayerObjectType (1 << 7) from its stored mask, so copies
+// that arrived before the server's answer are covered too. (v5 and earlier changed only new copies.)
+static DWORD ItemMaskResume = 0x52f7bb;
 __declspec(naked) static void ItemClientMask() {
     __asm {
-        mov eax, dword ptr ds:[0x6d1978]
         cmp dword ptr [g_active], 0
-        je done
-        and eax, 0xffffff7f                 // clear SimPlayerObjectType (1 << 7)
-    done:
+        je load
+        test byte ptr [ebx + 0x54], 2
+        jz load
+        test dword ptr [ebx + 0x50], 0x04200000
+        jz load
+        and dword ptr [ebx + 0x200], 0xffffff7f
+    load:
+        mov ecx, dword ptr [ebx + 0x200]
         jmp dword ptr [ItemMaskResume]
+    }
+}
+
+// SimMovement::processSurface: mov byte ptr [esi+0x208], 1 (contact = true). The rest test treats
+// "in contact and slow" as at rest, so a flag dropped against a wall froze in mid air. With a
+// SkiFix server (which does the same), an item's contact needs a surface that can hold it up:
+// normal z >= 0.2, compared on the float's bits (positive floats order like ints) to leave the
+// FPU stack alone. Item vtable only: grenades and mines keep the stock rule, as on the server.
+static DWORD ContactResume = 0x52e18a;
+__declspec(naked) static void ItemContact() {
+    __asm {
+        cmp dword ptr [g_active], 0
+        je set
+        cmp dword ptr [esi], 0x65addc       // Item vtable (RTTI .?AVItem@@, locator 0x69fcfc)
+        jne set
+        cmp dword ptr [esp + 0x20], 0x3e4ccccd  // surface normal z against 0.2f
+        jl skip
+    set:
+        mov byte ptr [esi + 0x208], 1
+    skip:
+        jmp dword ptr [ContactResume]
     }
 }
 
@@ -244,8 +281,18 @@ static const Check Expected[] = {
                "\x95\xb0\x01\x00\x00\x8b\xcd\xd9\x95\xcc\x01\x00\x00\xd9\x95\xd0\x01\x00\x00\xd9\x9d\xd4"
                "\x01\x00\x00\xc6\x85\xe5\x01\x00\x00\x01", 76},
     {0x65cea0, "\x78\x0d\x6a\x00", 4},                            // Player vtable[-1] = locator
-    {0x49e3f0, "\xa1\x78\x19\x6d\x00\x89\x86\x00\x02\x00\x00", 11}, // Item ghost collision mask
-    {0x6d1978, "\x86\x00\xc0\x20", 4},                            // ... = 0x20c00086
+    {0x52f7a0, "\x83\xec\x5c\x53\x8b\xd9", 6},                    // SimMovement::getImageList, ebx = this
+    {0x52f7b5, "\x8b\x8b\x00\x02\x00\x00\x89\x44\x24\x0c", 10},   // ... mov ecx, [ebx+0x200] (collisionMask)
+    {0x65aeac, "\xa0\xf7\x52\x00", 4},                            // Item vtable slot 0xd0 = getImageList
+    {0x65b314, "\xa0\xf7\x52\x00", 4},                            // Mine vtable slot 0xd0 = getImageList
+    {0x49e3cc, "\x8b\x56\x54", 3},                                // Item::initResources: netFlags at +0x54,
+    {0x49e3d2, "\xd1\xea\xf6\xc2\x01", 5},                        // ... IsGhost = bit 1
+    {0x49df78, "\xc7\x46\x50\x00\x00\x20\x00", 7},                // Item constructor: type = 1 << 21
+    {0x4a061e, "\xc7\x46\x50\x00\x00\x00\x04", 7},                // Mine constructor: type = 1 << 26
+    {0x4e59fd, "\xc7\x46\x50\x00\x00\x00\x20", 7},                // Vehicle constructor: type = 1 << 29
+    {0x52e156, "\xd9\x86\xb0\x01\x00\x00\xd9\x44\x24\x20", 10},   // processSurface: normal z at [esp+0x20]
+    {0x52e183, "\xc6\x86\x08\x02\x00\x00\x01", 7},                // ... contact = true
+    {0x65add8, "\xfc\xfc\x69\x00", 4},                            // Item vtable[-1] = locator
 };
 
 // Only addresses inside this exe, loaded at its fixed base, are read: the DLL can be loaded by any
@@ -327,7 +374,8 @@ static bool Patch() {
     DWORD text = (DWORD)AcceptedEval;
     if (!Jump(0x52fcee, 6, SetPositionRetry) || !Jump(0x5301f9, 6, StepRetry) || !Jump(0x52fef1, 12, StepEscape) ||
         !Write(0x4bb34f, call, 5) || !Jump(0x52fd02, 0x52fd2d - 0x52fd02, SetPositionStop) ||
-        !Jump(0x53022f, 0x53025a - 0x53022f, StepStop) || !Jump(0x49e3f0, 5, ItemClientMask) ||
+        !Jump(0x53022f, 0x53025a - 0x53022f, StepStop) || !Jump(0x52f7b5, 6, ItemClientMask) ||
+        !Jump(0x52e183, 7, ItemContact) ||
         !Write(0x442b9c, &text, 4) || !Write(0x44356e, &text, 4)) {
         Rollback();
         return false;
@@ -341,7 +389,7 @@ static bool Patch() {
 
 BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH && Verify() && ConsoleReady())
-        Evaluate(Patch() ? "echo(\"SkiFix140 v5 loaded (off until a SkiFix server enables it)\");"
+        Evaluate(Patch() ? "echo(\"SkiFix140 v6 loaded (off until a SkiFix server enables it)\");"
                          : "echo(\"SkiFix140: a patch write failed; nothing patched\");");
     return TRUE;
 }

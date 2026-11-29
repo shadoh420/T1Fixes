@@ -7,7 +7,7 @@
 // has the same block. This plugin skips that zeroing for players only; items, flags, vehicles and
 // debris keep the native behaviour. Position handling is unchanged: the setRotation fallback after a
 // failed step still runs with zero velocity, as on stock (see FallbackThunk). It also raises the passes per
-// tick from 3 to 8 for every moving object, so most pockets resolve inside the tick; without that,
+// tick from 3 to 8 for every moving object but vehicles, so most pockets resolve inside the tick; without that,
 // an exhausted tick leaves the player in place for one tick and tight pockets release in bursts.
 //
 // Flag non-reg at speed: a player's per-tick candidate list also covers the start of the tick,
@@ -22,6 +22,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 namespace {
 
@@ -71,26 +72,47 @@ __declspec(naked) void FallbackThunk()
     }
 }
 
-// SimMovement constructor: mov dword ptr [ebx+0x1f0],3 (collisionRetryCount). Raised to 8 for every
-// moving object, as TribesXT's 1.40 skiBugFix does, so most pockets resolve inside the tick
+// SimMovement constructor: mov dword ptr [ebx+0x1f0],3 (collisionRetryCount). Raised to 8 for
+// moving objects, as TribesXT's 1.40 skiBugFix does, so most pockets resolve inside the tick
 // instead of exhausting. Objects built before the plugin activates keep 3.
 const DWORD RetryCountStore = 0x504594;
 const BYTE RetryCountNative[10] = {0xc7, 0x83, 0xf0, 0x01, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00};
 const BYTE RetryCount = 8;
 
+// Vehicles keep the stock 3 passes (not tested with 8). The Vehicle constructor runs after the
+// SimMovement one and sets type = VehicleObjectType (1 << 29); the count is put back right there.
+// mov dword ptr [ebx], 0x619e00 (Vehicle vtable) ... mov dword ptr [ebx+0x48], 0x20000000
+const DWORD VehicleVtableStore = 0x444fef;
+const BYTE VehicleVtableStoreNative[6] = {0xc7, 0x03, 0x00, 0x9e, 0x61, 0x00};
+const DWORD VehicleTypeStore = 0x44500d;
+const BYTE VehicleTypeStoreNative[7] = {0xc7, 0x43, 0x48, 0x00, 0x00, 0x00, 0x20};
+DWORD VehicleResume = 0x445014;
+
+__declspec(naked) void VehicleRetryThunk()
+{
+    __asm {
+        mov dword ptr [ebx + 0x48], 0x20000000
+        mov dword ptr [ebx + 0x1f0], 3
+        jmp dword ptr [VehicleResume]
+    }
+}
+
 // Flag non-reg at speed: stepPosition builds its candidate list once per tick with the virtual
 // getImageList(&target.p, &list), a box at the tick's end extended forward by v*dt, so the start of a
-// fast tick is never tested against small objects. For players, the hook calls it again from the
-// tick's start (transform.p) and keeps only the new trigger images (flags, dropped items, station
-// triggers). No solid image is added, but the order of the solids can change: when a trigger fires,
+// fast tick is never tested against small objects. For players, the hook adds the trigger images
+// (flags, dropped items, station triggers) from a cube reaching (|v| + 2 m/s) * dt from the tick's
+// start on every axis, which holds every path the tick can take, retry passes deflected sideways
+// included. No solid image is added, but the order of the solids can change: when a trigger fires,
 // testImage removes it by moving the list's last entry into its slot (swap and pop). On stock that
 // entry can be a solid, which then moves forward; with the extra triggers at the end, a trigger
 // moves instead, so later solids are tested in a different order. No effect was measured.
-// Known limit: the list is built once per tick from the tick's start and end, so a retry pass
-// deflected sideways can cross a trigger that neither box reached.
 // lea ecx,[ebp-0x48] (&info.imageList); lea edx,[ebp+0x38] (&target.p); call [esi+0xd0]
 const DWORD ImageListCall = 0x505aea;
 const BYTE ImageListCallNative[12] = {0x8d, 0x4d, 0xb8, 0x8d, 0x55, 0x38, 0xff, 0x96, 0xd0, 0x00, 0x00, 0x00};
+// getImageList builds its box with buildCollisionBox (0x506a84): the box at the point, joined with
+// that box moved by lVelocity * timeSlice (timeSlice at +0x168).
+const BYTE BuildCollisionBoxTimeSlice[6] = {0x8b, 0x96, 0x68, 0x01, 0x00, 0x00}; // at 0x506aa0
+const float TriggerReachMargin = 2.0f;  // m/s: speed a collision response or a tick's forces can add
 
 // Darkstar Vector<SimMovement::ObjectImage>; SimCollisionImage::trigger is the byte at +0xd
 // (testImage 0x506c97).
@@ -112,8 +134,47 @@ extern "C" void __cdecl KeepNewTriggers(ImageVector* list, int firstNew)
     list->count = kept;
 }
 
+// getImageList(this, &point, list) with Borland registers (eax, edx, ecx), callable from C.
+__declspec(naked) void __cdecl GetImageList(void*, const float*, ImageVector*)
+{
+    __asm {
+        push ebx
+        push esi
+        push edi
+        push ebp
+        mov eax, [esp + 20]
+        mov edx, [esp + 24]
+        mov ecx, [esp + 28]
+        mov esi, [eax]
+        call dword ptr [esi + 0xd0]
+        pop ebp
+        pop edi
+        pop esi
+        pop ebx
+        ret
+    }
+}
+
+// Appends the trigger images in the cube around the tick's start: getImageList from the cube's low
+// corner with lVelocity set to 2 * reach / timeSlice on every axis, then lVelocity put back.
+extern "C" void __cdecl AddTickTriggers(BYTE* self, ImageVector* list)
+{
+    float* v = (float*)(self + 0x194);
+    const float* p = (const float*)(self + 0xbc);   // transform.p (transform at +0x94, p at +0x28)
+    const float dt = *(const float*)(self + 0x168);
+    const float kept[3] = {v[0], v[1], v[2]};
+    const float speed = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) + TriggerReachMargin;
+    const float reach = speed * dt;
+    const float corner[3] = {p[0] - reach, p[1] - reach, p[2] - reach};
+    const int first = list->count;
+    v[0] = v[1] = v[2] = 2 * speed;
+    GetImageList(self, corner, list);
+    v[0] = kept[0]; v[1] = kept[1]; v[2] = kept[2];
+    KeepNewTriggers(list, first);
+}
+
 // Called in place of "call [esi+0xd0]": eax = this, edx = &target.p, ecx = &imageList (Borland
-// register convention; ebx, esi, edi and ebp must survive).
+// register convention; ebx, esi, edi and ebp must survive). Its result is not used (0x505af0).
 __declspec(naked) void ImageListThunk()
 {
     __asm {
@@ -127,15 +188,9 @@ __declspec(naked) void ImageListThunk()
         call dword ptr [esi + 0xd0]         // the native list from the tick's end
         cmp dword ptr [ebx], 0x60fd88       // players only
         jne done
-        mov ebp, [edi]                      // first new entry
-        mov eax, ebx
-        lea edx, [ebx + 0xbc]               // &transform.p (transform at +0x94, p at +0x28)
-        mov ecx, edi
-        mov esi, [ebx]
-        call dword ptr [esi + 0xd0]         // append the list from the tick's start
-        push ebp
         push edi
-        call KeepNewTriggers
+        push ebx
+        call AddTickTriggers
         add esp, 8
     done:
         pop ebp
@@ -248,7 +303,9 @@ __declspec(naked) void ItemContactThunk()
 // you or far away scores about 0.05-0.2 against over 1.0 for every player in view, so with full
 // packets its drop and bounce updates wait until enough skips pile up. Moving items get +1.0, the
 // same as being in view; at-rest items are unchanged. This orders updates, it does not add any.
+// Grenades and mines (Mine vtable) get the same; they keep the stock rest rule (ItemContactThunk).
 const DWORD ItemVtableUpdatePriority = 0x61addc; // Item vtable slot 23
+const DWORD MineVtableUpdatePriority = 0x61b2cc; // Mine vtable 0x61b270 slot 23
 const DWORD GameBaseUpdatePriority = 0x4488e8;   // eax this, edx camInfo, ecx mask, [esp+4] skips; ret 4
 const BYTE GameBaseUpdatePriorityNative[8] = {0x55, 0x8b, 0xec, 0x83, 0xc4, 0xa0, 0x53, 0x56};
 DWORD OriginalItemUpdatePriority = GameBaseUpdatePriority;
@@ -327,7 +384,16 @@ bool Verify()
         printf("SkiFix: collisionRetryCount store differs at 0x%08lX; not the stock 1.11 Tribes.exe.\n", RetryCountStore);
         return false;
     }
-    if (!Same(ImageListCall - 6, ImageListCallNative, sizeof ImageListCallNative))
+    if (!Same(VehicleVtableStore, VehicleVtableStoreNative, sizeof VehicleVtableStoreNative) ||
+        !Same(VehicleTypeStore, VehicleTypeStoreNative, sizeof VehicleTypeStoreNative))
+    {
+        printf("SkiFix: Vehicle constructor differs at 0x%08lX; not the stock 1.11 Tribes.exe.\n", VehicleTypeStore);
+        return false;
+    }
+    if (!Same(ImageListCall - 6, ImageListCallNative, sizeof ImageListCallNative) ||
+        !InImage(PlayerVtable + 0xd0, 4) || *(DWORD*)(PlayerVtable + 0xd0) != 0x506888 ||
+        !InImage(PlayerVtable + 0xc8, 4) || *(DWORD*)(PlayerVtable + 0xc8) != 0x506a84 ||
+        !Same(0x506aa0, BuildCollisionBoxTimeSlice, sizeof BuildCollisionBoxTimeSlice))
     {
         printf("SkiFix: getImageList call differs at 0x%08lX; not the stock 1.11 Tribes.exe.\n", ImageListCall);
         return false;
@@ -349,7 +415,8 @@ bool Verify()
         return false;
     }
     if (!Same(GameBaseUpdatePriority, GameBaseUpdatePriorityNative, sizeof GameBaseUpdatePriorityNative) ||
-        !InImage(ItemVtableUpdatePriority, 4) || *(DWORD*)ItemVtableUpdatePriority != GameBaseUpdatePriority)
+        !InImage(ItemVtableUpdatePriority, 4) || *(DWORD*)ItemVtableUpdatePriority != GameBaseUpdatePriority ||
+        !InImage(MineVtableUpdatePriority, 4) || *(DWORD*)MineVtableUpdatePriority != GameBaseUpdatePriority)
     {
         printf("SkiFix: getUpdatePriority differs at 0x%08lX; not the stock 1.11 Tribes.exe.\n", GameBaseUpdatePriority);
         return false;
@@ -428,6 +495,9 @@ bool Patch()
     PutDword(fallback + 1, (DWORD)&FallbackThunk - (FallbackCall + 5));
     if (!Write(FallbackCall, fallback, sizeof fallback)) return false;
     if (!Write(RetryCountStore + 6, &RetryCount, 1)) return false;
+    BYTE vehicle[7] = {0xe9, 0, 0, 0, 0, 0x90, 0x90};
+    PutDword(vehicle + 1, (DWORD)&VehicleRetryThunk - (VehicleTypeStore + 5));
+    if (!Write(VehicleTypeStore, vehicle, sizeof vehicle)) return false;
     BYTE call[6] = {0xe8, 0, 0, 0, 0, 0x90};
     PutDword(call + 1, (DWORD)&ImageListThunk - (ImageListCall + 5));
     if (!Write(ImageListCall, call, sizeof call)) return false;
@@ -440,7 +510,7 @@ bool Patch()
     PutDword(jump + 1, (DWORD)&ItemContactThunk - (ContactStore + 5));
     if (!Write(ContactStore, jump, sizeof jump)) return false;
     DWORD priority = (DWORD)&ItemUpdatePriorityThunk;
-    if (!Write(ItemVtableUpdatePriority, &priority, 4)) return false;
+    if (!Write(ItemVtableUpdatePriority, &priority, 4) || !Write(MineVtableUpdatePriority, &priority, 4)) return false;
     FlushInstructionCache(GetCurrentProcess(), NULL, 0);
     return true;
 }
@@ -464,7 +534,7 @@ public:
             *(DWORD*)ConsolePointer)
         {
             Evaluate(HelloDefinition);
-            Evaluate("echo(\"SkiFix v8: answering SkiFix140 clients\");");
+            Evaluate("echo(\"SkiFix v9: answering SkiFix140 clients\");");
         }
         else
             printf("SkiFix: console not ready; SkiFix140 clients will not be told to match.\n");
@@ -475,7 +545,7 @@ public:
     double interfaceVersion = 4.0; // MSVC pads the vtable pointer to 8 for this double
     const char* name = "SkiFix";
     const char* name2 = "SkiFix";
-    const char* version = "8";
+    const char* version = "9";
     int flags = 1;
     bool active = false;
 };

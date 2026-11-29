@@ -260,7 +260,9 @@ both builds, so these are not all final resting places).
 | Collision image | `SimCollisionImage` trigger flag at byte `+0xd` |
 | Console | object `[0x6583c4]`; evaluate `0x5f41a8` (eax console, edx text, ecx echo, 2 stack args) |
 | Item | vtable `0x61ad80`; `processCollision` `0x45199c` (slot `0xb8`); `throwSource` `+0x878` |
-| Mine (grenades, mines) | vtable `0x61b270`; `processCollision` `0x4589ec` (slot `0xb8`), which calls `Item::processCollision` at `0x458bcd` |
+| Mine (grenades, mines) | vtable `0x61b270`; `processCollision` `0x4589ec` (slot `0xb8`), which calls `Item::processCollision` at `0x458bcd`; update priority slot 23 `0x61b2cc` |
+| Vehicle | constructor: vtable `0x619e00` stored at `0x444fef`, type `0x20000000` (1 << 29) stored at `0x44500d` (type at `+0x48`) |
+| Collision box | `getImageList` `0x506888` (slot `0xd0`), `buildCollisionBox` `0x506a84` (slot `0xc8`; box at the point joined with it moved by lVelocity × timeSlice, timeSlice at `+0x168`) |
 | Item update | once-a-second update `0x451729` (`fadd [0x61aca0]` = 1.0, `setMaskBits(8)` at `0x45172f`) |
 | Item masks | Position `0x8`, Rotation `0x10`, Velocity `0x20`; `setMaskBits` `0x50a3e8` (eax this, edx mask) |
 | Update priority | `GameBase::getUpdatePriority` `0x4488e8` (eax this, edx camInfo, ecx mask, [esp+4] skips, `ret 4`); Item vtable slot 23 (`0x61addc`) |
@@ -279,7 +281,9 @@ both builds, so these are not all final resting places).
 | Player vtable | `0x65cea4` (RTTI `.?AVPlayer@@`, locator `0x6a0d78`) |
 | `onConnection(Accepted);` evals | pushes at `0x442b9b` and `0x44356d` |
 | Console | object `[0x6e284c]`; `addVariable` `0x403560`; `evaluate` `0x403aa0` (both `ret 0x10`) |
-| Item collision masks | server `[0x6d1974]`, client `[0x6d1978]` (both `0x20c00086`); loaded in `Item::initResources` at `0x49e3f0` (also run for `Mine`) |
+| Item collision masks | server `[0x6d1974]`, client `[0x6d1978]` (both `0x20c00086`); loaded in `Item::initResources` at `0x49e3f0` (also run for `Mine`) into `+0x200`; read in `SimMovement::getImageList` `0x52f7a0` at `0x52f7b5` (Item and Mine slot `0xd0`) |
+| Object type / net flags | type at `+0x50` (Item `0x200000` at `0x49df78`, Mine `0x4000000` at `0x4a061e`, Vehicle `0x20000000` at `0x4e59fd`); IsGhost = bit 1 of `+0x54` |
+| Rest contact | `processSurface`: `contact = true` at `0x52e183` (`+0x208`), surface normal z at `[esp+0x20]`; Item vtable `0x65addc` |
 
 ## 6. Test results
 
@@ -341,19 +345,38 @@ differently.
 
 ## 7. Known limits
 
-- **SkiFix140 applies its item change only to new copies.** The client's copy of an item loses
-  player collision when it is created. Items the client received before the server's answer to
-  the handshake keep stock collision until they are sent again.
-- **The wall rule is server-only.** A client's own copy of a flag can still rest against a wall
-  until the server's next update moves it. A stock client stayed within 0.05 m on average of a
-  SkiFix server in the wall test, so the client was left unchanged.
-- **Grenades and mines** (`Mine`) have their own vtable, so the faster updates for moving items and
-  the wall rule do not cover them. Only the bounce update does (from v8). A v1.5 client on a server
-  older than v8 still shows a grenade pass through a player until the server corrects it.
-- **The extra trigger images come from the tick's start and end boxes.** A retry pass deflected
-  sideways inside the tick can cross a trigger neither box reached. Our Unity port instead widens
-  the box by |v|·dt around the end point, which falls short of the tick's start when heavy drag
-  slowed the body within the tick.
-- **8 collision passes and the update priority apply to everything.** The retry count is raised for
-  every moving object (vehicles included), and the priority boost for every moving item. Vehicles
-  were not tested.
+The limits listed for v1.5 are fixed in v1.6 (SkiFix v9, SkiFix140 v6), with one deliberate choice:
+
+- **Copies received before the handshake.** SkiFix140 now clears player collision where an item
+  or mine copy builds its collision list (`SimMovement::getImageList`, `0x52f7a0`), not when it is
+  created, so copies the client had before the server answered are covered too. Test: the server
+  held its answer until the client already had the grenade, then threw it 16 times at a standing
+  player. With SkiFix140 v5 the client's grenade still stopped at the player (worst error 0.58 m, no
+  correction over 1 m); with v6 it passed on as it should (worst 1.97 m, 5 such corrections, as with
+  a copy made after the answer).
+- **The wall rule on the client.** The client copy of an item now follows the same rule as the
+  server. (A stock client had already stayed within 0.05 m on average of a SkiFix server in the wall
+  test.) With SkiFix140 v6 the same wall drops gave 0.04 m mean and 0.34 m worst (stock client:
+  0.05 m and 0.34 m).
+- **Grenades and mines** now also get the update ordering for moving items. They keep the stock
+  rest rule on purpose: on 1.11 a grenade that hits a player stops there and hangs in the air until
+  it explodes, and a mine can rest against a wall. The wall rule would change where grenades go off.
+- **Trigger images along the whole tick.** The extra trigger images now come from a cube reaching
+  (|v| + 2 m/s)·dt from the tick's start on every axis, which holds every path the tick can take,
+  retry passes deflected sideways included. Our Unity port also covers every point the tick can
+  reach from its start, so heavy drag no longer leaves the start out, and the triggers that only the
+  wide box finds no longer change the order the solids are tested in.
+- **Vehicles keep 3 collision passes** on the server and their stock passes on the client. Read
+  from a live Scout: stock 3, v1.5 8, v1.6 3 (players: 3, 8, 8). 300 unpiloted Scout flings gave
+  the same paths with 3 and with 8 passes, so we did not see a difference either way.
+
+Still open:
+
+- No test made a pass that bounces into a flag inside one tick, so the gain of the trigger cube is
+  shown by its construction, not by a measurement. The flag, ski and IceDagger tests gave the same
+  results as v1.5, and so did a real client with v6 on the v9 server (48/48 grabs, 1 of 18 ski
+  paths stopped).
+- A collision response that adds more than 2 m/s within one tick could still carry a player past
+  the cube's edge.
+- The client's vehicle exception is checked in the code only; no test drove a vehicle on a client.
+- The order in which solids are tested can still differ from stock on the server (section 2).

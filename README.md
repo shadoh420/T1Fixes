@@ -36,12 +36,12 @@ Server:
 
 - A player does not lose speed when the collision passes stop. Other objects do not change.
 - After such a tick, the game's fallback step runs with the player at rest, as on stock, and then the player gets the speed back. (In v1.3 and earlier, the fallback could move a fast player without a collision test. In our tests it moved the player forward up to 1.3 m; a jump backward through a wall was also possible.)
-- All moving objects get 8 collision passes for each tick, not 3.
-- A player touches flags, items and station triggers along all of each tick.
+- Players, items, grenades and mines get 8 collision passes for each tick, not 3. From v1.6, vehicles keep the stock 3 (8 passes were not tested with vehicles).
+- A player touches flags, items and station triggers along all of each tick. From v1.6 this also covers a tick in which the player bounces off something and changes direction.
 - When an item bounces, the server sends its position and speed immediately. From v1.5 this also covers grenades and mines. (Before, a client with SkiFix140 showed a grenade fly on through a player while the server's grenade stopped there. In our test the client's grenade got up to 3.0 m past the player before it was corrected; with v1.5, up to 1.8 m.)
 - The update of a moving item each second also sends its speed.
-- On a busy server, the updates of a moving item go before most other updates. (Before, the updates of a flag behind the player had to wait.)
-- An item stops only on a surface that can hold it. A wall does not hold an item.
+- On a busy server, the updates of a moving item go before most other updates. (Before, the updates of a flag behind the player had to wait.) From v1.6 this also covers grenades and mines.
+- An item stops only on a surface that can hold it. A wall does not hold an item. Grenades and mines keep the stock rule on purpose: a grenade that hits a player still stops there in the air, and a mine can still rest against a wall.
 - v1.5: if one of its writes fails, the plugin undoes the earlier ones before it declines to load.
 
 Client:
@@ -49,6 +49,9 @@ Client:
 - The client calculates player movement with the same rules as the server: 8 collision passes for each tick, no 1.40 escape pass, a player keeps speed when the passes stop, and the fallback step runs at rest. (v1.2 and earlier used 9 passes and the escape pass.)
 - On the client, a flag, item, grenade or mine does not bounce off a player. The server calculates the bounce and sends it to the client immediately. (A player is never in exactly the same position on the client as on the server. Thus a bounce that the client calculates can go in the wrong direction.)
 - v1.5: the plugin checks every address it reads and writes before it changes anything, and undoes its changes if a write fails. On a different `Tribes.exe` it does nothing.
+- v1.6: the change above also covers copies the client received before the server answered (before, only copies created afterwards lost player collision).
+- v1.6: as on the server, an item on the client stops only on a surface that can hold it.
+- v1.6: vehicles keep the stock 1.40 collision passes, as they keep the stock 3 on the server.
 
 ## Results
 
@@ -75,6 +78,7 @@ A moving player crossed each drop's path in the two flag rows. Those runs used S
 - A client without SkiFix140 can show a short stop, or a flag warp, before the server corrects it.
 - A stock server records one "unknown command" line when a SkiFix140 client connects.
 - With a SkiFix server older than v1.5, a SkiFix140 client shows a grenade fly on through a player until the server corrects it.
+- Update both plugins together: a v1.6 client predicts vehicles with the stock passes, while servers older than v1.6 give vehicles 8.
 - On the client, a grenade can go 1 to 2 m into or past a player before the server's stop arrives.
 - A player touches a flag on more grazing passes than on stock (IceDaggerLT, no client, 1.2 m to the side at 30 to 50 m/s: 6 to 8 of 16 directions against 4 of 16).
 - Known limits are listed in [docs/FINDINGS.md](docs/FINDINGS.md#7-known-limits).
