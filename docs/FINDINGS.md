@@ -64,12 +64,13 @@ shapes they used to pass through, so to change only touches, add just the extra 
 (what SkiFix does). This also has to run on the server, which decides flag touches.
 
 **IceDagger (slow non-reg).** The flag sits in a channel 1.5 m below the hangar doorways, so a
-capper comes down onto it and crosses high in its touch box (the box ends about 2.0 m above the
-flag base). Near the top of the box the stock miss starts at a much lower speed. A real 1.40 client
-on a stock 1.11 server, flung in from both doorways: all 6 passes at 55 m/s with the feet 1.4 m
-above the flag base went through without a grab; the same flights at 25, 40 and 70 m/s and lower
-grabbed (66/72). With SkiFix, the identical server paths grabbed 72/72. In passes that started
-inside the hangar, nothing at 15-50 m/s missed through the middle of the flag.
+capper comes down onto it from above. A real 1.40 client on a stock 1.11 server, flung in from the
+doorways: a 55 m/s pass that crossed the flag with the feet 1.4 m above its base missed on stock
+(the same flight in six directions, so one tick phase; 66/72 passes grabbed in all). With SkiFix
+the identical server path grabbed (72/72). Client-less passes on stock also missed at 50 m/s
+(along the doorway axis only) and 70 m/s, and SkiFix grabbed those. So the stock miss reaches down
+to about 50 m/s on this map. Why it starts lower here than on DangerousCrossing (height, approach
+direction or tick phase) is not yet measured.
 
 Also: `GameBase::scriptOnCollision` calls a script at most once per second for each toucher
 (`TimerCollisionTimeout = 1.0`), keyed by object pointer. A refused touch (for example outside the
