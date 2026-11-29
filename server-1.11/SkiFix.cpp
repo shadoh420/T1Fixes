@@ -108,6 +108,65 @@ __declspec(naked) void ImageListThunk()
     }
 }
 
+// Flag warp: while an item moves, Item::serverProcess sends clients only its position, once a second
+// (setMaskBits(PositionMask) every 1.0 s); velocity goes out only on a throw. Clients run their own
+// copy in between. When the server's copy bounces differently (off a player the client sees
+// elsewhere, after a lost packet), the client's copy flies on the wrong way for up to a second, then
+// snaps back: 7-27 m in tests with 160 ms ping and 2% loss. Two changes, server-only:
+//  1. After Item::processCollision, if the item's velocity changed by more than 3 m/s (a bounce or a
+//     hit, not ground sliding), send position and velocity at once.
+//  2. The once-a-second update also carries velocity (same frequency, so no extra corrections).
+const DWORD ItemVtableProcessCollision = 0x61ae38; // Item vtable 0x61ad80 slot 0xb8
+const DWORD ItemProcessCollision = 0x45199c;       // Item::processCollision (eax this, edx info)
+const DWORD SetMaskBits = 0x50a3e8;                // NetObject::setMaskBits (eax this, edx mask)
+const DWORD ItemUpdateMaskByte = 0x451730;         // mov edx, 8 before the once-a-second update
+const BYTE ItemUpdateNative[11] = {0xd8, 0x05, 0xa0, 0xac, 0x61, 0x00, 0xba, 0x08, 0x00, 0x00, 0x00};
+const BYTE ItemProcessCollisionNative[6] = {0x53, 0x56, 0x57, 0x55, 0x83, 0xc4};
+const BYTE PositionAndVelocity = 0x28;             // PositionMask 0x8 | VelocityMask 0x20
+DWORD OriginalItemProcessCollision = ItemProcessCollision;
+
+extern "C" int __cdecl ItemBounced(const float* before, const BYTE* item)
+{
+    const float* after = (const float*)(item + 0x194);  // lVelocity
+    float dx = after[0] - before[0], dy = after[1] - before[1], dz = after[2] - before[2];
+    return dx * dx + dy * dy + dz * dz > 3.0f * 3.0f;
+}
+
+__declspec(naked) void ItemProcessCollisionThunk()
+{
+    __asm {
+        push ebx
+        push esi
+        mov ebx, eax
+        sub esp, 12
+        mov ecx, [ebx + 0x194]              // lVelocity before the response
+        mov [esp], ecx
+        mov ecx, [ebx + 0x198]
+        mov [esp + 4], ecx
+        mov ecx, [ebx + 0x19c]
+        mov [esp + 8], ecx
+        call dword ptr [OriginalItemProcessCollision]  // eax = this, edx = info
+        mov esi, eax                        // keep its result (al)
+        push ebx
+        lea ecx, [esp + 4]
+        push ecx
+        call ItemBounced
+        add esp, 8
+        test eax, eax
+        jz done
+        mov eax, ebx
+        mov edx, 0x28
+        mov ecx, 0x50a3e8
+        call ecx                            // setMaskBits(this, PositionMask | VelocityMask)
+    done:
+        mov eax, esi
+        add esp, 12
+        pop esi
+        pop ebx
+        ret
+    }
+}
+
 // Client handshake: a 1.40 client with SkiFix140 sends remoteEval(2048, SkiFixHello) on connect, and
 // this answer switches on its matching prediction. Defined only while this plugin is active.
 const DWORD ConsolePointer = 0x6583c4;  // CMDConsole* (0x5f3c8c returns it)
@@ -165,6 +224,13 @@ bool Verify()
         printf("SkiFix: getImageList call differs at 0x%08lX; not the stock 1.11 Tribes.exe.\n", ImageListCall);
         return false;
     }
+    if (!Same(ItemUpdateMaskByte - 7, ItemUpdateNative, sizeof ItemUpdateNative) ||
+        !Same(ItemProcessCollision, ItemProcessCollisionNative, sizeof ItemProcessCollisionNative) ||
+        !InImage(ItemVtableProcessCollision, 4) || *(DWORD*)ItemVtableProcessCollision != ItemProcessCollision)
+    {
+        printf("SkiFix: Item update code differs; not the stock 1.11 Tribes.exe.\n");
+        return false;
+    }
     return true;
 }
 
@@ -215,6 +281,8 @@ bool Patch()
     BYTE call[6] = {0xe8, 0, 0, 0, 0, 0x90};
     PutDword(call + 1, (DWORD)&ImageListThunk - (ImageListCall + 5));
     if (!Write(ImageListCall, call, sizeof call)) return false;
+    DWORD thunk = (DWORD)&ItemProcessCollisionThunk;
+    if (!Write(ItemUpdateMaskByte, &PositionAndVelocity, 1) || !Write(ItemVtableProcessCollision, &thunk, 4)) return false;
     FlushInstructionCache(GetCurrentProcess(), NULL, 0);
     return true;
 }
@@ -233,7 +301,7 @@ public:
             *(DWORD*)ConsolePointer)
         {
             Evaluate(HelloDefinition);
-            Evaluate("echo(\"SkiFix v4: answering SkiFix140 clients\");");
+            Evaluate("echo(\"SkiFix v5: answering SkiFix140 clients\");");
         }
         else
             printf("SkiFix: console not ready; SkiFix140 clients will not be told to match.\n");
@@ -244,7 +312,7 @@ public:
     double interfaceVersion = 4.0; // MSVC pads the vtable pointer to 8 for this double
     const char* name = "SkiFix";
     const char* name2 = "SkiFix";
-    const char* version = "4";
+    const char* version = "5";
     int flags = 1;
     bool active = false;
 };

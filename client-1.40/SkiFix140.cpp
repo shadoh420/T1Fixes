@@ -117,6 +117,22 @@ __declspec(naked) static void StepStop() {
     }
 }
 
+// Item::initResources, ghost branch: mov eax, [0x6d1978] (the client item collision mask). With a
+// SkiFix server, the client's copy of a flag or item no longer collides with players: a player is
+// never in exactly the same place on the client as on the server, so the copies split and the
+// client's flag warped back up to a second later. A SkiFix server sends the real bounce at once.
+static DWORD ItemMaskResume = 0x49e3f5;
+__declspec(naked) static void ItemClientMask() {
+    __asm {
+        mov eax, dword ptr ds:[0x6d1978]
+        cmp dword ptr [g_active], 0
+        je done
+        and eax, 0xffffff7f                 // clear SimPlayerObjectType (1 << 7)
+    done:
+        jmp dword ptr [ItemMaskResume]
+    }
+}
+
 __declspec(naked) static void AddVariable(const char*, int, void*) {
     __asm {
         push dword ptr [esp + 0x0c]
@@ -158,6 +174,8 @@ static const Check Expected[] = {
     {0x403560, "\x8b\x44\x24\x10\x8b\x4c\x24\x0c", 8},            // addVariable
     {0x403aa0, "\x64\xa1\x00\x00\x00\x00\x6a\xff", 8},            // evaluate
     {0x65cea0, "\x78\x0d\x6a\x00", 4},                            // Player vtable[-1] = locator
+    {0x49e3f0, "\xa1\x78\x19\x6d\x00\x89\x86\x00\x02\x00\x00", 11}, // Item ghost collision mask
+    {0x6d1978, "\x86\x00\xc0\x20", 4},                            // ... = 0x20c00086
 };
 
 static bool Verify() {
@@ -194,6 +212,7 @@ static void Patch() {
     Jump(0x5301f9, 6, StepRetry);
     Jump(0x52fd02, 0x52fd2d - 0x52fd02, SetPositionStop);
     Jump(0x53022f, 0x53025a - 0x53022f, StepStop);
+    Jump(0x49e3f0, 5, ItemClientMask);
     DWORD text = (DWORD)AcceptedEval;
     Write(0x442b9c, &text, 4);
     Write(0x44356e, &text, 4);
@@ -206,7 +225,7 @@ static void Patch() {
 BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH && Verify() && *(DWORD*)ConsoleObject) {
         Patch();
-        Evaluate("echo(\"SkiFix140 v1 loaded (off until a SkiFix server enables it)\");");
+        Evaluate("echo(\"SkiFix140 v2 loaded (off until a SkiFix server enables it)\");");
     }
     return TRUE;
 }

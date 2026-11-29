@@ -26,6 +26,13 @@ What exhausts the passes:
 `SimMovement::setPosition` (run by `setRotation` after a failed step) has the same exhaustion block.
 Once `stepPosition` keeps the velocity, that block can exhaust too, so patch both.
 
+Andrew Moon found the same cause and the same remedy in 2008: in
+[Tribes 1 Physics, Part Three: Collision](https://floodyberry.wordpress.com/2008/04/11/tribes-1-physics-part-three-collision/),
+his collision loop allows 4 bumps per tick, and he notes that Tribes zeroes the velocity when they
+run out, "this is where skibugs happen". He found that keeping the velocity and letting the next tick
+dislodge the player works much better. His bounce adds a small constant push off the surface, and he
+suspected that the loop can keep hitting the same surface. That fits the slope-and-wall case above.
+
 **Advice for source ports.** In the exhaustion block:
 
 ```
@@ -61,14 +68,44 @@ Also: `GameBase::scriptOnCollision` calls a script at most once per second for e
 mission area) blocks that player for a second, and a new object at a reused address inherits the
 timer. SkiFix leaves this unchanged.
 
-## 3. Flag warping (from source, not reproduced)
+## 3. Flag warp
 
-- **Client-side warp.** `Item::serverProcess` sends an item's position once a second and its velocity
-  only on a throw. The client simulates its own copy at frame time, so the two copies drift and the
-  client snaps to the server's position each second.
-- **Into sealed geometry.** `Item::throwObject` places the flag with `setPos` and no collision test.
-  A box whose centre is already past an interior plane gets no response. An item whose tick runs out
-  of passes freezes where it is, by the same rule as the ski bug.
+**Cause.** While an item moves, `Item::serverProcess` sends clients only its position, once a second.
+Velocity goes out only on a throw. Between updates each client simulates its own copy. Latency on its
+own only delays that copy (the client stays a steady delay behind, with no jumps). A warp needs the
+two copies to split:
+
+- **A player in a different place.** Items collide with players on both sides, but a player is never
+  in exactly the same place on the client as on the server. One copy bounces off the player and the
+  other flies on.
+- **A lost packet.**
+
+The client then flies the wrong way for up to a second until the next position update snaps it back.
+
+**Measured** (18 fast flag drops near the tank17 base, a moving player crossing each drop's path; the
+client's copy was read from client memory and compared with the server's at the same time):
+
+| | stock | server fix only | server + client fix |
+|---|---|---|---|
+| clean link: mean / worst error | 1.8 m / 16.9 m | 0.8 m / 16.1 m | 0.5 m / 5.2 m |
+| 160 ms ping, 2% loss: mean / worst | 1.6 m / 15.7 m | 0.6 m / 3.5 m | 0.6 m / 4.1 m |
+| 160 ms ping, 2% loss: biggest snaps | 16.3, 14.5, 7.5 m | 3.6, 1.7, 1.3 m | 4.0, 3.7, 2.4 m |
+
+Without the moving players, stock on a clean link stays within about 0.6 m on average (worst 3.7 m).
+Sending updates ten times a second instead was tried and rejected: the average error barely changed,
+and every extra update added a visible 1–2 m correction (1 to 17 such snaps).
+
+**Fix.**
+
+- **Server:** after `Item::processCollision`, if the item's velocity changed by more than 3 m/s (a
+  bounce or a hit, not ground sliding), mark position and velocity for sending at once. The
+  once-a-second update also carries velocity.
+- **Client (only with a SkiFix server):** the client's copies of items do not collide with players.
+  The server sends the real bounce.
+
+**Into sealed geometry (not reproduced).** `Item::throwObject` places the flag with `setPos` and no
+collision test. A box whose centre is already past an interior plane gets no response. An item whose
+tick runs out of passes freezes where it is, by the same rule as the ski bug.
 
 ## 4. Addresses
 
@@ -86,6 +123,9 @@ timer. SkiFix leaves this unchanged.
 | Fields | transform `+0x94` (`.p` at `+0xbc`), lVelocity `+0x194`, aVelocity `+0x1b8`, flags `+0x164` |
 | Collision image | `SimCollisionImage` trigger flag at byte `+0xd` |
 | Console | object `[0x6583c4]`; evaluate `0x5f41a8` (eax console, edx text, ecx echo, 2 stack args) |
+| Item | vtable `0x61ad80`; `processCollision` `0x45199c` (slot `0xb8`); `throwSource` `+0x878` |
+| Item update | once-a-second update `0x451729` (`fadd [0x61aca0]` = 1.0, `setMaskBits(8)` at `0x45172f`) |
+| Item masks | Position `0x8`, Rotation `0x10`, Velocity `0x20`; `setMaskBits` `0x50a3e8` (eax this, edx mask) |
 
 ### 1.40 client (`Tribes.exe`, 3,031,040 bytes)
 
@@ -98,10 +138,12 @@ timer. SkiFix leaves this unchanged.
 | Player vtable | `0x65cea4` (RTTI `.?AVPlayer@@`, locator `0x6a0d78`) |
 | `onConnection(Accepted);` evals | pushes at `0x442b9b` and `0x44356d` |
 | Console | object `[0x6e284c]`; `addVariable` `0x403560`; `evaluate` `0x403aa0` (both `ret 0x10`) |
+| Item collision masks | server `[0x6d1974]`, client `[0x6d1978]` (both `0x20c00086`); loaded in `Item::initResources` at `0x49e3f0` |
 
 ## 5. Test results
 
 All runs used private loopback servers (never listed on the master server) on DangerousCrossingLT.
+Ping and loss were added with clumsy (WinDivert). The flag-warp numbers are in section 3.
 
 **Without a client.** 300 seeded ski trials: client-less light armour flung at 20–130 m/s across the
 tank17 base, with stock and SkiFix servers run side by side. The stock server is deterministic.
