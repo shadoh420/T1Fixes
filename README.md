@@ -78,7 +78,7 @@ A moving player crossed each drop's path in the two flag rows. Those runs used S
 - A client without SkiFix140 can show a short stop, or a flag warp, before the server corrects it.
 - A stock server records one "unknown command" line when a SkiFix140 client connects.
 - With a SkiFix server older than v1.5, a SkiFix140 client shows a grenade fly on through a player until the server corrects it.
-- Update both plugins together: a v1.6 client predicts vehicles with the stock passes, while servers older than v1.6 give vehicles 8.
+- Update both plugins together. Vehicles get 8 passes on servers older than v1.6 and 3 from v1.6, and clients older than v1.6 predict 8, so a v1.6 client on an older server, or an older client on a v1.6 server, predicts vehicles differently from the server.
 - On the client, a grenade can go 1 to 2 m into or past a player before the server's stop arrives.
 - A player touches a flag on more grazing passes than on stock (IceDaggerLT, no client, 1.2 m to the side at 30 to 50 m/s: 6 to 8 of 16 directions against 4 of 16).
 - Known limits are listed in [docs/FINDINGS.md](docs/FINDINGS.md#7-known-limits).

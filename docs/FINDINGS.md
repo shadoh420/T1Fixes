@@ -352,20 +352,26 @@ The limits listed for v1.5 are fixed in v1.6 (SkiFix v9, SkiFix140 v6), with one
   created, so copies the client had before the server answered are covered too. Test: the server
   held its answer until the client already had the grenade, then threw it 16 times at a standing
   player. With SkiFix140 v5 the client's grenade still stopped at the player (worst error 0.58 m, no
-  correction over 1 m); with v6 it passed on as it should (worst 1.97 m, 5 such corrections, as with
-  a copy made after the answer).
+  correction over 1 m); with v6 it passed on as a copy without player collision does (worst 1.97 m,
+  5 such corrections; the same throws with the answer on time gave 2.71 m and 4). Flags keep the
+  v1.5 result: 18 drops past a moving player on a clean link, mean / worst 0.42 / 5.1 m (v1.5
+  setup 0.49 / 5.2 m, server fix alone 0.80 / 16.1 m). On v1.6 the 16 grenades went less far past
+  the player than on v1.5 (median 0.58 against 1.19 m, 4 against 11 corrections over 1 m); whether
+  that is the new grenade update ordering or run-to-run variation was not separated.
 - **The wall rule on the client.** The client copy of an item now follows the same rule as the
   server. (A stock client had already stayed within 0.05 m on average of a SkiFix server in the wall
   test.) With SkiFix140 v6 the same wall drops gave 0.04 m mean and 0.34 m worst (stock client:
-  0.05 m and 0.34 m).
+  0.05 m and 0.34 m), so that test cannot show a gain; it shows the change does no harm.
 - **Grenades and mines** now also get the update ordering for moving items. They keep the stock
   rest rule on purpose: on 1.11 a grenade that hits a player stops there and hangs in the air until
   it explodes, and a mine can rest against a wall. The wall rule would change where grenades go off.
 - **Trigger images along the whole tick.** The extra trigger images now come from a cube reaching
-  (|v| + 2 m/s)·dt from the tick's start on every axis, which holds every path the tick can take,
-  retry passes deflected sideways included. Our Unity port also covers every point the tick can
+  (s + 2 m/s)·dt from the tick's start on every axis, where s is the larger of the start and end
+  speeds (the tick's target is the start plus their average times dt). That holds every path the
+  tick can take, retry passes deflected sideways included. Our Unity port also covers every point the tick can
   reach from its start, so heavy drag no longer leaves the start out, and the triggers that only the
-  wide box finds no longer change the order the solids are tested in.
+  wide box finds go at the end of the list, so it starts in the native order (a fired trigger can
+  still reorder later solids, as on the server).
 - **Vehicles keep 3 collision passes** on the server and their stock passes on the client. Read
   from a live Scout: stock 3, v1.5 8, v1.6 3 (players: 3, 8, 8). 300 unpiloted Scout flings gave
   the same paths with 3 and with 8 passes, so we did not see a difference either way.
@@ -379,4 +385,6 @@ Still open:
 - A collision response that adds more than 2 m/s within one tick could still carry a player past
   the cube's edge.
 - The client's vehicle exception is checked in the code only; no test drove a vehicle on a client.
+- The update ordering for moving grenades and mines was not measured on its own (only the
+  ordering for flags was, on a crowded server).
 - The order in which solids are tested can still differ from stock on the server (section 2).

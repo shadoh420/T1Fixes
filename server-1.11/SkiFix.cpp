@@ -100,9 +100,9 @@ __declspec(naked) void VehicleRetryThunk()
 // Flag non-reg at speed: stepPosition builds its candidate list once per tick with the virtual
 // getImageList(&target.p, &list), a box at the tick's end extended forward by v*dt, so the start of a
 // fast tick is never tested against small objects. For players, the hook adds the trigger images
-// (flags, dropped items, station triggers) from a cube reaching (|v| + 2 m/s) * dt from the tick's
-// start on every axis, which holds every path the tick can take, retry passes deflected sideways
-// included. No solid image is added, but the order of the solids can change: when a trigger fires,
+// (flags, dropped items, station triggers) from a cube reaching (s + 2 m/s) * dt from the tick's
+// start on every axis, s the larger of the start and end speeds, which holds every path the tick
+// can take, retry passes deflected sideways included (unless a collision response adds over 2 m/s). No solid image is added, but the order of the solids can change: when a trigger fires,
 // testImage removes it by moving the list's last entry into its slot (swap and pop). On stock that
 // entry can be a solid, which then moves forward; with the extra triggers at the end, a trigger
 // moves instead, so later solids are tested in a different order. No effect was measured.
@@ -156,14 +156,20 @@ __declspec(naked) void __cdecl GetImageList(void*, const float*, ImageVector*)
 }
 
 // Appends the trigger images in the cube around the tick's start: getImageList from the cube's low
-// corner with lVelocity set to 2 * reach / timeSlice on every axis, then lVelocity put back.
-extern "C" void __cdecl AddTickTriggers(BYTE* self, ImageVector* list)
+// corner with lVelocity set to 2 * reach / timeSlice on every axis, then lVelocity put back. The
+// target is start + (v0 + v) / 2 * dt (SimMovement::updatePosition), so the start speed is
+// |2 (target - start) / dt - v|; the reach uses the larger of that and |v|.
+extern "C" void __cdecl AddTickTriggers(BYTE* self, const float* target, ImageVector* list)
 {
     float* v = (float*)(self + 0x194);
     const float* p = (const float*)(self + 0xbc);   // transform.p (transform at +0x94, p at +0x28)
     const float dt = *(const float*)(self + 0x168);
     const float kept[3] = {v[0], v[1], v[2]};
-    const float speed = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) + TriggerReachMargin;
+    float start[3];
+    for (int i = 0; i < 3; i++) start[i] = dt > 0 ? 2 * (target[i] - p[i]) / dt - v[i] : v[i];
+    const float startSpeed = sqrtf(start[0] * start[0] + start[1] * start[1] + start[2] * start[2]);
+    const float endSpeed = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    const float speed = (startSpeed > endSpeed ? startSpeed : endSpeed) + TriggerReachMargin;
     const float reach = speed * dt;
     const float corner[3] = {p[0] - reach, p[1] - reach, p[2] - reach};
     const int first = list->count;
@@ -184,14 +190,16 @@ __declspec(naked) void ImageListThunk()
         push ebp
         mov ebx, eax
         mov edi, ecx
+        mov ebp, edx                        // &target.p
         mov esi, [eax]
         call dword ptr [esi + 0xd0]         // the native list from the tick's end
         cmp dword ptr [ebx], 0x60fd88       // players only
         jne done
         push edi
+        push ebp
         push ebx
         call AddTickTriggers
-        add esp, 8
+        add esp, 12
     done:
         pop ebp
         pop edi
