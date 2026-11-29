@@ -52,8 +52,9 @@ crease of the two faces), so the wedge case settles in one pass.
 `getImageList(target.p)`. `buildCollisionBox` puts the player box at the **end** of the tick and
 extends it forward by v·dt. The start of the tick's path is not covered. Terrain and interiors are
 big enough to be caught anyway. Small objects (flags, dropped items, other players, deployables) are
-only tested if they sit within about one box width of the tick's end point. Above roughly 75 m/s a
-straight pass can skip the flag at some tick phases.
+only tested if they sit within about one box width of the tick's end point. A straight pass can then
+skip the flag at some tick phases: on DangerousCrossing none missed at 70 m/s and some did at
+100 m/s (the onset between them was not measured).
 
 The same gap lets fast players pass through each other and through dropped packs and weapons.
 
@@ -132,10 +133,11 @@ order of updates, not their number.
 
 | 60 moving players in view, flag thrown behind the client (12 throws, 8 of which moved) | stock | SkiFix |
 |---|---|---|
-| where the client first shows the flag (median / worst distance into its flight, 8 moving throws) | 9.4 / 10.8 m | 1.6 / 2.5 m |
+| where the client first shows the flag (median / worst distance into its flight, 8 moving throws) | 9.3 / 10.8 m | 1.6 / 2.5 m |
 | client against server afterwards (mean / worst) | 1.8 / 5.1 m | 0.1 / 0.9 m |
 
-The SkiFix column has both the priority change and the bounce updates, so it does not show how much
+In the SkiFix run the client window was in front for 70 of 71 samples; the one miss came after the
+last throw had returned home. The SkiFix column has both the priority change and the bounce updates, so it does not show how much
 of the gain is the priority change alone. The same throws were not run without the crowd.
 
 ## 4. Flag stuck on a wall (found in tests, not reported by players)
@@ -154,8 +156,9 @@ out, so a stuck flag still reports its last velocity.
 **Measured** (DangerousCrossingLT, tank17 base): 44 drops from the air next to 11 walls. On stock,
 11 flags (all those dropped slowly while moving along or away from the wall) stayed in the air 2.9 m
 above the floor with a corner inside the wall, and fell as soon as they were moved. With SkiFix, all
-44 fell to the floor. 240 drops from the floor came to rest in the same places on stock and SkiFix
-(within 0.03 m); 17 of them were up to 0.24 m apart at the 3 s check.
+44 fell to the floor. Of 240 drops from the floor, 17 were up to 0.24 m apart on stock and SkiFix
+at the 3 s check; after the wake probe all 240 were within 0.03 m (39 of them still not at rest, on
+both builds, so these are not all final resting places).
 
 **Fix.** For items only, `processSurface` sets `contact` only for a surface that can hold the item
 (normal z of at least 0.2). A wall still blocks the item; it just keeps falling.
@@ -215,8 +218,8 @@ tank17 base, with stock and SkiFix servers run side by side. The stock server is
 | one-tick speed jumps | 8 | 20 |
 | stop-start jitter | 2 | 4 |
 
-8 of SkiFix's 12 remaining stops happen before the path leaves the stock path (wall hits); 7 trials
-with a stop are identical to stock from start to end.
+Of SkiFix's 12 remaining stops (wall hits), 8 follow the stock path up to the start of the stopping
+tick and 7 through its end; 7 trials with a stop are identical to stock from start to end.
 
 Flag passes through flag1 on its stand, 16 tick phases per speed: stock grabbed 16/12/10 at
 70/100/130 m/s; SkiFix grabbed 16/16/16, with no repeat touches.
@@ -230,7 +233,7 @@ script decides each grab.
 | grab messages seen on the client | 38 | 48 |
 | ski paths with a dead stop (of 18) | 16 | 1 |
 
-With SkiFix140 v1/v2 on that client against a SkiFix server, the handshake switched it on, and it
+With SkiFix140 v1 on that client against a SkiFix v4 server, the handshake switched it on, and it
 predicted 11 player exhaustions with velocity kept and none as dead stops. Against a stock server
 the same client stayed off: it predicted 12 dead stops, as stock 1.40 does, and the server results
 were identical to the stock run. The stock server logged `remoteSkiFixHello: Unknown command.` once
@@ -238,7 +241,10 @@ for the connect.
 
 SkiFix140 v1/v2 did not match the server exactly: when active, the client ran 9 `stepPosition`
 passes with 1.40's escape nudge on the fourth, while the SkiFix server runs 8 passes and has no
-escape pass. v3 runs 8 passes and skips the escape pass when active. In the same run with v3, the
-client predicted 17 exhaustions with velocity kept and none as dead stops, and the server results
-were the same as with v2 (16/16/16 grabs, 1 of 18 ski paths stopped). The handshake counters show
-only that the patch is active; a pass-by-pass comparison of client and server has not been made.
+escape pass. v3 runs 8 passes and skips the escape pass when active (checked in the 1.40 code). In
+the same test with a v3 client and the current (v6) server, the client predicted 17 exhaustions with
+velocity kept and none as dead stops, and the server results matched the v1/v4 run (16/16/16 grabs,
+1 of 18 ski paths stopped). Both plugins changed between those runs, so 11 against 17 is not a
+client-only comparison. The counters show only that the patch is active. A pass-by-pass comparison
+of client and server has not been made, and the two binaries still do their sub-step arithmetic
+differently.

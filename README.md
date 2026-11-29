@@ -3,7 +3,7 @@
 These plugins repair three Tribes 1 bugs:
 
 - **Ski bug.** A fast player stops suddenly.
-- **Flag non-reg.** Above approximately 75 m/s, a player goes through the flag and does not get it.
+- **Flag non-reg.** At high speed, a player goes through the flag and does not get it.
 - **Flag warp.** A dropped flag jumps to a different position on the client.
 
 The server plugin repairs all three. The client plugin makes the repair of the flag warp better.
@@ -56,7 +56,7 @@ Test: 1.40 client on a private 1.11 server, map DangerousCrossingLT.
 | Flag grabs at 70 / 100 / 130 m/s (of 16) | 16 / 13 / 9 | 16 / 16 / 16 |
 | Ski paths with a sudden stop (of 18) | 16 | 1 |
 | Largest flag warp, 160 ms ping, 2% loss (18 drops) | 16.3 m | 4.0 m |
-| Busy server: flag distance before the client sees the drop (median of 8 throws) | 9.4 m | 1.6 m |
+| Busy server: flag distance before the client sees the drop (median of 8 throws) | 9.3 m | 1.6 m |
 | Rare problem: flag dropped from the air against a wall stays in the air (of 44) | 11 | 0 |
 
 ## Side effects
