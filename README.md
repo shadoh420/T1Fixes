@@ -35,6 +35,7 @@ Use `build.cmd` in each folder. You must have Visual Studio with the C++ x86 too
 Server:
 
 - A player does not lose speed when the collision passes stop. Other objects do not change.
+- After such a tick, the game's fallback step runs with the player at rest, as on stock, and then the player gets the speed back. (In v1.3 and earlier, the fallback could move a fast player without a collision test. In our tests it moved the player forward up to 1.3 m; a jump backward through a wall was also possible.)
 - All moving objects get 8 collision passes for each tick, not 3.
 - A player touches flags, items and station triggers along all of each tick.
 - When an item bounces, the server sends its position and speed immediately.
@@ -44,7 +45,7 @@ Server:
 
 Client:
 
-- The client calculates player movement with the same rules as the server: 8 collision passes for each tick, no 1.40 escape pass, and a player keeps speed when the passes stop. (v1.2 and earlier used 9 passes and the escape pass.)
+- The client calculates player movement with the same rules as the server: 8 collision passes for each tick, no 1.40 escape pass, a player keeps speed when the passes stop, and the fallback step runs at rest. (v1.2 and earlier used 9 passes and the escape pass.)
 - On the client, a flag does not bounce off a player. The server calculates the bounce and sends it to the client immediately. (A player is never in exactly the same position on the client as on the server. Thus a bounce that the client calculates can go in the wrong direction.)
 
 ## Results

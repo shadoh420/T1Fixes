@@ -41,6 +41,33 @@ setTransform(transform);
 lVelocity.set(0.0f, 0.0f, 0.0f);   // the ski bug: drop this for players
 ```
 
+**But dropping that line alone is not safe.** After a failed `stepPosition`, `Player::updateMove`
+calls `setRotation`, which runs `setPosition` at the retained pose. On stock the velocity is already
+zero there, so its collision response cannot move the player. With the velocity kept, it can:
+
+- `collideSurface` sets the target one tick ahead (`transform.p + v * timeSlice`), and the next pass
+  forces it with `setTransform` without testing it;
+- `stepSurface` uses `collisionTime = 1.0` there, so the target becomes `step + v * (timeSlice - 1)`,
+  about 0.97 s of travel backwards, and `testPosition` has already left the image at the clear raised
+  pose, so the next pass accepts it: a throw backwards through walls.
+
+So keep the velocity but run that fallback at rest:
+
+```
+if (!Parent::stepPosition(tmat, 0.075f, 0.3f)) {
+   Point3F kept = lVelocity;
+   lVelocity.set(0, 0, 0);
+   setRotation((RMat3F &) tmat, true);
+   lVelocity = kept;
+}
+```
+
+SkiFix v6 and SkiFix140 v3 (releases v1.0–v1.3) did not do this. In the 300 seeded ski trials, 4
+trials took the forward step on v6 (one tick jumped from 45 to 71 m/s, another from 67 to 106 m/s,
+up to about 1.3 m of untested travel); the large backward throw did not occur, but nothing prevented
+it. v7 and SkiFix140 v4 run the fallback at rest; those 4 trials then had no such jumps, and one of
+them (trial 111) pauses for two ticks and goes on at its kept speed.
+
 This is server-side physics: a client-only change only alters local prediction. Raising the retry
 count helps but can't remove the bug, since speed decides how many faces one tick crosses. A fuller
 fix is to re-clip against every face hit this tick (re-enable the `#if 0` loop, or slide along the
@@ -177,6 +204,7 @@ both builds, so these are not all final resting places).
 | `stepPosition` exhaustion | AtRest `0x505cdf`; lVelocity zeroed `0x505cf6..0x505d09` |
 | `setPosition` exhaustion | `0x5059c8`; lVelocity zeroed `0x5059d2..0x5059e5` |
 | Retry count store | `0x504594` (`mov [ebx+0x1f0], 3`, immediate at `0x50459a`) |
+| `updateMove` fallback | `0x4163bc` (`call 0x505720` = `SimMovement::setRotation`, eax this, edx &mat, cl force), after the failed `stepPosition` |
 | `getImageList` call | `0x505aea` (virtual `+0xd0`), args `edx = &target.p`, `ecx = &list` |
 | Player vtable | `0x60fd88` (constructor store `0x40f78e`; `processCollision` at slot `0xb8`) |
 | Fields | transform `+0x94` (`.p` at `+0xbc`), lVelocity `+0x194`, aVelocity `+0x1b8`, flags `+0x164` |
@@ -195,6 +223,7 @@ both builds, so these are not all final resting places).
 | Retry count store | `0x52eb7c` (`mov [esi+0x204], 3`; TribesXT patches `0x52eb82`) |
 | `setPosition` retry compare / exhaustion | `0x52fcee` / `0x52fcf8` |
 | `stepPosition` retry load / exhaustion | `0x5301f9` / `0x530215` (the loop runs while passes < count + 1) |
+| `updateMove` fallback | `0x4bb34f` (`call 0x5305b0` = `setRotation`, thiscall, `ret 8`), after the failed `stepPosition` |
 | `stepPosition` escape pass | `0x52fef1` (`cmp eax, [ebp+0x204]`: on the pass equal to the count, the target is nudged up by \|v\|/50) |
 | Fields | lVelocity `+0x1a8`, aVelocity `+0x1cc`, flags `+0x178`, retry count `+0x204` |
 | Player vtable | `0x65cea4` (RTTI `.?AVPlayer@@`, locator `0x6a0d78`) |

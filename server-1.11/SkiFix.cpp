@@ -5,7 +5,8 @@
 // lVelocity to zero, so a fast skier crossing several terrain faces in one tick, or wedged between
 // a slope and a wall, stops dead. SimMovement::setPosition (run by setRotation after a failed step)
 // has the same block. This plugin skips that zeroing for players only; items, flags, vehicles and
-// debris keep the native behaviour. Position handling is unchanged. It also raises the passes per
+// debris keep the native behaviour. Position handling is unchanged: the setRotation fallback after a
+// failed step still runs with zero velocity, as on stock (see FallbackThunk). It also raises the passes per
 // tick from 3 to 8 for every moving object, so most pockets resolve inside the tick; without that,
 // an exhausted tick leaves the player in place for one tick and tight pockets release in bursts.
 //
@@ -37,6 +38,38 @@ const BYTE PlayerVtableStore[6] = {0xc7, 0x03, 0x88, 0xfd, 0x60, 0x00}; // mov [
 
 struct Site { DWORD at; const char* name; };
 const Site Sites[] = {{0x505cf6, "SimMovement::stepPosition"}, {0x5059d2, "SimMovement::setPosition"}};
+
+// Player::updateMove: if (!stepPosition(tmat)) setRotation(tmat, true). On stock, stepPosition has
+// just zeroed lVelocity, so setPosition's collision response cannot move the player. With the velocity
+// kept, it could: collideSurface sets the target one tick ahead and the next pass forces it untested,
+// and stepSurface (collisionTime 1.0 there) sets it to step - 0.968 * v, so a fast player could be
+// thrown back through walls. The fallback therefore runs with lVelocity zero, then gets it back.
+// lea edx,[esp+0x1f4]; mov cl,1; mov eax,ebx; call 0x505720 (SimMovement::setRotation, eax = this)
+const DWORD FallbackCall = 0x4163bc;
+const BYTE FallbackCallNative[16] = {0x8d, 0x94, 0x24, 0xf4, 0x01, 0x00, 0x00, 0xb1, 0x01, 0x8b, 0xc3,
+                                     0xe8, 0x5f, 0xf3, 0x0e, 0x00};
+DWORD SetRotationTarget = 0x505720;
+
+// Called in place of setRotation with Borland registers: eax = this, edx = &mat, cl = force.
+__declspec(naked) void FallbackThunk()
+{
+    __asm {
+        push ebx
+        mov ebx, eax
+        push dword ptr [ebx + 0x19c]
+        push dword ptr [ebx + 0x198]
+        push dword ptr [ebx + 0x194]
+        mov dword ptr [ebx + 0x194], 0
+        mov dword ptr [ebx + 0x198], 0
+        mov dword ptr [ebx + 0x19c], 0
+        call dword ptr [SetRotationTarget]      // eax, edx, ecx unchanged; keeps ebx
+        pop dword ptr [ebx + 0x194]
+        pop dword ptr [ebx + 0x198]
+        pop dword ptr [ebx + 0x19c]
+        pop ebx
+        ret                                     // al = setRotation's result
+    }
+}
 
 // SimMovement constructor: mov dword ptr [ebx+0x1f0],3 (collisionRetryCount). Raised to 8 for every
 // moving object, as TribesXT's 1.40 skiBugFix does, so most pockets resolve inside the tick
@@ -270,6 +303,11 @@ bool Verify()
             printf("SkiFix: %s bytes differ at 0x%08lX; not the stock 1.11 Tribes.exe.\n", site.name, site.at);
             return false;
         }
+    if (!Same(FallbackCall - 11, FallbackCallNative, sizeof FallbackCallNative))
+    {
+        printf("SkiFix: setRotation fallback call differs at 0x%08lX; not the stock 1.11 Tribes.exe.\n", FallbackCall);
+        return false;
+    }
     if (!Same(RetryCountStore, RetryCountNative, sizeof RetryCountNative))
     {
         printf("SkiFix: collisionRetryCount store differs at 0x%08lX; not the stock 1.11 Tribes.exe.\n", RetryCountStore);
@@ -345,6 +383,9 @@ bool Patch()
         code[0] = 0xe9; PutDword(code + 1, (DWORD)stub - (site.at + 5));
         if (!Write(site.at, code, sizeof code)) return false;
     }
+    BYTE fallback[5] = {0xe8, 0, 0, 0, 0};
+    PutDword(fallback + 1, (DWORD)&FallbackThunk - (FallbackCall + 5));
+    if (!Write(FallbackCall, fallback, sizeof fallback)) return false;
     if (!Write(RetryCountStore + 6, &RetryCount, 1)) return false;
     BYTE call[6] = {0xe8, 0, 0, 0, 0, 0x90};
     PutDword(call + 1, (DWORD)&ImageListThunk - (ImageListCall + 5));
@@ -374,7 +415,7 @@ public:
             *(DWORD*)ConsolePointer)
         {
             Evaluate(HelloDefinition);
-            Evaluate("echo(\"SkiFix v6: answering SkiFix140 clients\");");
+            Evaluate("echo(\"SkiFix v7: answering SkiFix140 clients\");");
         }
         else
             printf("SkiFix: console not ready; SkiFix140 clients will not be told to match.\n");
@@ -385,7 +426,7 @@ public:
     double interfaceVersion = 4.0; // MSVC pads the vtable pointer to 8 for this double
     const char* name = "SkiFix";
     const char* name2 = "SkiFix";
-    const char* version = "6";
+    const char* version = "7";
     int flags = 1;
     bool active = false;
 };

@@ -86,6 +86,42 @@ __declspec(naked) static void StepEscape() {
     }
 }
 
+// Player::updateMove: if (!stepPosition(tmat)) setRotation(&tmat, true) at 0x4bb34f. Stock has zeroed
+// lVelocity by then; with the velocity kept, setPosition's collision response could move the player
+// one tick ahead untested, or (stepSurface, collisionTime 1.0) to step - 0.968 * v. When active, run
+// the fallback with lVelocity zero, as the SkiFix server does, then restore it.
+static DWORD SetRotationTarget = 0x5305b0;
+static DWORD FallbackReturn, FallbackThis, FallbackVelocity[3];
+__declspec(naked) static void FallbackThunk() {
+    __asm {
+        cmp dword ptr [g_active], 0
+        je stock
+        mov dword ptr [FallbackThis], ecx
+        mov eax, dword ptr [ecx + 0x1a8]
+        mov dword ptr [FallbackVelocity], eax
+        mov eax, dword ptr [ecx + 0x1ac]
+        mov dword ptr [FallbackVelocity + 4], eax
+        mov eax, dword ptr [ecx + 0x1b0]
+        mov dword ptr [FallbackVelocity + 8], eax
+        xor eax, eax
+        mov dword ptr [ecx + 0x1a8], eax
+        mov dword ptr [ecx + 0x1ac], eax
+        mov dword ptr [ecx + 0x1b0], eax
+        pop dword ptr [FallbackReturn]      // the two arguments stay for setRotation (ret 8)
+        call dword ptr [SetRotationTarget]
+        mov ecx, dword ptr [FallbackThis]
+        mov edx, dword ptr [FallbackVelocity]
+        mov dword ptr [ecx + 0x1a8], edx
+        mov edx, dword ptr [FallbackVelocity + 4]
+        mov dword ptr [ecx + 0x1ac], edx
+        mov edx, dword ptr [FallbackVelocity + 8]
+        mov dword ptr [ecx + 0x1b0], edx
+        jmp dword ptr [FallbackReturn]      // al = setRotation's result
+    stock:
+        jmp dword ptr [SetRotationTarget]
+    }
+}
+
 // setPosition exhaustion: st0 = 0. A Player keeps lVelocity when active; aVelocity is zeroed as before.
 __declspec(naked) static void SetPositionStop() {
     __asm {
@@ -186,6 +222,7 @@ static const Check Expected[] = {
     {0x52fcee, "\x3b\xb5\x04\x02\x00\x00\x7c\xa9", 8},            // setPosition retry compare
     {0x5301f9, "\x8b\x8d\x04\x02\x00\x00\xd9\x5c\x24\x14", 10},   // stepPosition retry load
     {0x52fef1, "\x3b\x85\x04\x02\x00\x00\x0f\x85\xdd\x00\x00\x00", 12}, // stepPosition escape-pass test
+    {0x4bb346, "\x6a\x01\x8d\x44\x24\x64\x50\x8b\xcd\xe8\x5c\x52\x07\x00", 14}, // updateMove: call setRotation
     {0x52fcf8, "\x81\x8d\x78\x01\x00\x00\x80\x00\x00\x00\xd9\x95\xa8\x01\x00\x00", 16},
     {0x52fd2d, "\xc6\x85\xe5\x01\x00\x00\x01", 7},
     {0x530215, "\x81\x8d\x78\x01\x00\x00\x80\x00\x00\x00", 10},
@@ -233,6 +270,9 @@ static void Patch() {
     Jump(0x52fcee, 6, SetPositionRetry);
     Jump(0x5301f9, 6, StepRetry);
     Jump(0x52fef1, 12, StepEscape);
+    BYTE call[5] = {0xe8};
+    *(DWORD*)(call + 1) = (DWORD)&FallbackThunk - (0x4bb34f + 5);
+    Write(0x4bb34f, call, 5);
     Jump(0x52fd02, 0x52fd2d - 0x52fd02, SetPositionStop);
     Jump(0x53022f, 0x53025a - 0x53022f, StepStop);
     Jump(0x49e3f0, 5, ItemClientMask);
@@ -248,7 +288,7 @@ static void Patch() {
 BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH && Verify() && *(DWORD*)ConsoleObject) {
         Patch();
-        Evaluate("echo(\"SkiFix140 v3 loaded (off until a SkiFix server enables it)\");");
+        Evaluate("echo(\"SkiFix140 v4 loaded (off until a SkiFix server enables it)\");");
     }
     return TRUE;
 }
