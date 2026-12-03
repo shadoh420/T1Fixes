@@ -15,16 +15,20 @@ Prebuilt DLLs are on the [Releases](https://github.com/shadoh420/T1Fixes/release
 
 ## Server: SkiFix.dll (1.11)
 
-1. Put `SkiFix.dll` in the `plugins\` folder of the server.
-2. Add `$PluginLoader::SkiFix = True;` to `plugins\scripts\PluginLoader.cs`.
+1. Make sure the server has a compatible `mem.dll` plugin loader next to `Tribes.exe`.
+2. Put `SkiFix.dll` in the `plugins\` folder of the server.
+3. Add `$PluginLoader::SkiFix = True;` to `plugins\scripts\PluginLoader.cs`.
+
+On stock 1.11 under Wine, the 5,120-byte LT `mem.dll` loaded SkiFix v9. Its SHA-256 is `a9dbff25a0ae1bb2d1b5eb327a87c594cb85cdbb8376221340debca393f19b68`. With the 140,800-byte `mem.dll` from our reference install, SkiFix stayed unloaded even with the setting above enabled.
 
 The plugin operates only on the stock 1.11 `Tribes.exe`. On a different file, it does not change the game.
 
 ## Client: SkiFix140.dll (1.40)
 
-1. Put `SkiFix140.dll` in the `plugins\` folder of the client.
+1. Make sure the `rasadhlp.dll` plugin loader is installed next to the client's `Tribes.exe`. On Windows 8 or later, this loader also needs the `AutodialDLL` registry fix.
+2. Put `SkiFix140.dll` in the `plugins\` folder of the client.
 
-The plugin is off on a stock server. It operates only when the server uses SkiFix.
+After joining a server, let the map load and enter `echo($SkiFix::active);` in the 1.40 client console. With `SkiFix140.dll` loaded, `1` means the server enabled matching movement prediction. `0` means the client is still using stock prediction, as it does on a server without SkiFix.
 
 ## Build
 
@@ -36,7 +40,7 @@ Server:
 
 - A player does not lose speed when the collision passes stop. Other objects do not change.
 - After such a tick, the game's fallback step runs with the player at rest, as on stock, and then the player gets the speed back. (In v1.3 and earlier, the fallback could move a fast player without a collision test. In our tests it moved the player forward up to 1.3 m; a jump backward through a wall was also possible.)
-- Players, items, grenades and mines get 8 collision passes for each tick, not 3. From v1.6, vehicles keep the stock 3 (8 passes were not tested with vehicles).
+- Players, items, grenades and mines get 8 collision passes for each tick, not 3. From v1.6, vehicles keep the stock 3.
 - A player touches flags, items and station triggers along all of each tick. From v1.6 this also covers a tick in which the player bounces off something and changes direction or speeds up.
 - When an item bounces, the server sends its position and speed immediately. From v1.5 this also covers grenades and mines. (Before, a client with SkiFix140 showed a grenade fly on through a player while the server's grenade stopped there. In our test the client's grenade got up to 3.0 m past the player before it was corrected; with v1.5, up to 1.8 m.)
 - The update of a moving item each second also sends its speed.
@@ -69,6 +73,10 @@ Tests on a private 1.11 server, map DangerousCrossingLT. A 1.40 client was conne
 
 A moving player crossed each drop's path in the two flag rows. Those runs used SkiFix v5 and SkiFix140 v2.
 
+On **stock DangerousCrossing under Wine**, we tested v1.6 with 16 passes at each of 70, 100 and 130 m/s. The server registered **38 of 48 flag touches** with SkiFix off and **48 of 48** with it on. On 18 ski paths selected for the sudden-stop bug, **16** had a sudden stop with SkiFix off and **0** with it on.
+
+Vehicle tests covered the Scout. We ran 300 unpiloted Scout trials and checked client prediction with a 1.40 client piloting a Scout on 30 paths. These trials did not rate player feel. [Scout test details](docs/FINDINGS.md#7-known-limits)
+
 ## Side effects
 
 - A player can come out of a corner with a sudden increase in speed.
@@ -82,6 +90,5 @@ A moving player crossed each drop's path in the two flag rows. Those runs used S
 - On the client, a grenade can go 1 to 2 m into or past a player before the server's stop arrives.
 - A player touches a flag on more grazing passes than on stock (IceDaggerLT, no client, 1.2 m to the side at 30 to 50 m/s: 6 to 8 of 16 directions against 4 of 16).
 - Known limits are listed in [docs/FINDINGS.md](docs/FINDINGS.md#7-known-limits).
-- We tested only DangerousCrossingLT and IceDaggerLT. We did not test vehicles or player feel.
 
 Details: [docs/FINDINGS.md](docs/FINDINGS.md).
