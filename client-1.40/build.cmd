@@ -15,3 +15,21 @@ echo Built %~dp0SkiFix140.dll
 cl /nologo /O2 /MT /W4 /EHsc /LD StarFix140.cpp /link /OUT:StarFix140.dll || exit /b 1
 del /q StarFix140.obj StarFix140.exp StarFix140.lib 2>nul
 echo Built %~dp0StarFix140.dll
+
+rem T1Fixes140.dll: SkiFix140, StarFix140, HiResHud, DamageScale and HudKit in one DLL.
+rem Each plugin's source is compiled unchanged, with its DllMain renamed.
+set "HK=..\hud\plugin\HudKit"
+set "CF=/nologo /O2 /MT /EHsc /c"
+if exist obj rmdir /s /q obj
+mkdir obj
+cl %CF% /W4 /DDllMain=SkiFix140_DllMain SkiFix140.cpp /Foobj\SkiFix140.obj || exit /b 1
+cl %CF% /W4 /DDllMain=StarFix140_DllMain StarFix140.cpp /Foobj\StarFix140.obj || exit /b 1
+cl %CF% /DDllMain=HiResHud_DllMain ..\hires\HiResHud\HiResHud.cpp /Foobj\HiResHud.obj || exit /b 1
+cl %CF% /DDllMain=DamageScale_DllMain ..\hires\DamageScale\DamageScale.cpp /Foobj\DamageScale.obj || exit /b 1
+cl %CF% /I%HK% /DDllMain=HudKit_DllMain %HK%\dllmain.cpp /Foobj\HudKit_dllmain.obj || exit /b 1
+cl %CF% /I%HK% %HK%\delayed.cpp %HK%\hudkit.cpp %HK%\plugin.cpp %HK%\sprites.cpp %HK%\tribes_140.cpp /Foobj\ || exit /b 1
+cl %CF% /W4 T1Fixes140.cpp /Foobj\T1Fixes140.obj || exit /b 1
+link /nologo /DLL /OUT:T1Fixes140.dll obj\*.obj opengl32.lib user32.lib || exit /b 1
+rmdir /s /q obj
+del /q T1Fixes140.exp T1Fixes140.lib 2>nul
+echo Built %~dp0T1Fixes140.dll

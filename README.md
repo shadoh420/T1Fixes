@@ -13,6 +13,21 @@ If a player drops the flag while in the air and against a wall, the flag can sta
 
 Prebuilt DLLs are on the [Releases](https://github.com/shadoh420/T1Fixes/releases) page.
 
+## Client, all in one: T1Fixes140.dll (1.40)
+
+`T1Fixes140.dll` has all the 1.40 client plugins below: SkiFix140, StarFix140, HiResHud,
+DamageScale and HudKit. Use it in place of the separate DLLs, not with them: a second copy
+of a plugin finds the code already changed.
+
+1. Remove `SkiFix140.dll`, `StarFix140.dll`, `HiResHud.dll`, `DamageScale.dll` and
+   `HudKit.dll` from the `plugins\` folder of the client, if they are there.
+2. Put `T1Fixes140.dll` in the `plugins\` folder.
+3. For high resolution textures, also put `HiResHud.txt` and `DamageScale.txt` there. Without
+   them, HiResHud and DamageScale change nothing.
+
+Each part works as its separate DLL does, with the same checks. `build.cmd` in
+`client-1.40` builds it from the same sources.
+
 ## Server: SkiFix.dll (1.11)
 
 1. Make sure the server has a compatible `mem.dll` plugin loader next to `Tribes.exe`.
@@ -33,15 +48,17 @@ After joining a server, let the map load and enter `echo($SkiFix::active);` in t
 ## Night sky stars: StarFix140.dll (1.40)
 
 In 1.40 the night sky is black: the client draws the stars but nobody sees them. 1.40
-gives every star the depth 1.0, while 1.11 and the 1.50 source give each star its projected
-depth. A star at depth 1.0 is not seen on the 1.40 surface. StarFix140 gives the stars the
-depth `$StarFix::depth` (default 0.9999): visible, and behind the terrain.
+draws every star at depth 1.0, and the sky behind the stars already holds a smaller depth
+(about 0.9994-0.9997 in third person, 0.9988-0.9995 in first person), so every star fails
+the depth test. StarFix140 draws the stars with the depth test off. The terrain, buildings
+and players are drawn after the stars, so they still cover them.
 
 1. Put `StarFix140.dll` in the `plugins\` folder of the client (the same loader as SkiFix140).
-2. The console shows `StarFix140 loaded: star depth 0.9999`.
+2. On the first night map, the console shows
+   `StarFix140 loaded: stars drawn without the depth test`.
 
-You can change `$StarFix::depth` in the console during a game. The value must be below 1.0
-(at 1.0 the stars disappear) and close to it (lower values can put stars over the hills).
+Tested on StarFallLT in first and third person: stars over the whole sky, and none over the
+terrain, buildings, the player, the weapon or the HUD.
 
 As on stock 1.11, there are no stars below the camera's horizon. If the terrain in front of
 you is lower than your eyes, the sky between the horizon and the hills stays black.
