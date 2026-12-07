@@ -1,0 +1,7 @@
+# Build output
+plugin/HudKit/Release/
+plugin/HudKit/Debug/
+plugin/HudKit/x64/
+plugin/HudKit/.vs/
+*.user
+*.aps
