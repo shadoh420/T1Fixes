@@ -42,6 +42,11 @@ Raindance, a mod folder with 4x copies of all 533 `Interface.zip` images. The ga
 views) is the same as stock, pixel for pixel. The crosshair has the stock size and
 position. With no plugin, the HUD shows 4 times larger.
 
+After `flushTextureCache()` (all textures are made again) the HUD is the same as stock. After
+a disconnect and a new game, the HUD images are the same as stock (the game kept the images
+loaded, thus the plugin did not change them again). Not tested: an image that the game frees
+and loads again.
+
 ## Known limits
 
 - The plugin is for images that are exact 2x, 4x or 8x copies of the stock images. The HD

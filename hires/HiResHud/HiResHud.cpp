@@ -107,11 +107,11 @@ static const Ref* findRef(const char* file)
 
 // ---- The changed bitmaps ----
 
+// One entry for each name of the list (the same index as refs). The resource manager keeps
+// one resource for each name, thus a new bitmap for a name replaces the old one: the game
+// freed the old one before it loaded the name again.
 struct Changed { void* bitmap; void* pixels; int width, height, stride, stockW, stockH, stockStride; };
-// ponytail: a ring of 1024. An entry stays after the game frees its bitmap; a new
-// entry replaces the oldest. Raise the size if a mod has more than 1024 HUD images.
-static Changed changed[1024];
-static int changedNext;
+static Changed changed[sizeof refs / sizeof refs[0]];
 
 static void setSize(void* bitmap, int w, int h, int stride)
 {
@@ -125,7 +125,8 @@ static void setSize(void* bitmap, int w, int h, int stride)
 static Changed* find(void* bitmap)
 {
 	if (!bitmap) return 0;
-	for (Changed& c : changed) {
+	for (int i = 0; i < refCount; i++) {
+		Changed& c = changed[i];
 		if (c.bitmap == bitmap && c.pixels == PTR(bitmap, 0x28) &&
 			I32(bitmap, 0x10) == c.stockW && I32(bitmap, 0x14) == c.stockH && I32(bitmap, 0x18) == c.stockStride)
 			return &c;
@@ -155,8 +156,7 @@ static void checkImage(const char* name, void* bitmap)
 			name, w, h, ref->width, ref->height);
 		return;
 	}
-	Changed& c = changed[changedNext];
-	changedNext = (changedNext + 1) % (int)(sizeof changed / sizeof changed[0]);
+	Changed& c = changed[ref - refs];
 	c.bitmap = bitmap;
 	c.pixels = PTR(bitmap, 0x28);
 	c.width = w;
