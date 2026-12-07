@@ -42,7 +42,7 @@ You can move a game on the screen: drag it, the same as a stock HUD. Tribes keep
 
 ## Install HudKit
 
-1. Get `HudKit.dll` from the [Releases](https://github.com/shadoh420/T1Fixes/releases) page (HudKit 0.1), or build it (see below).
+1. Get `HudKit.dll` from the [Releases](https://github.com/shadoh420/T1Fixes/releases) page (HudKit 0.2 is in T1Fixes v1.7), or build it (see below). It needs the Visual C++ 2015-2022 x86 runtime. `T1Fixes140.dll` also contains HudKit and does not need the runtime; do not use both.
 2. Close Tribes.
 3. Put `HudKit.dll` in the `plugins` folder of your Tribes folder.
 
@@ -52,10 +52,14 @@ HudKit is for Tribes 1.40 only. It uses fixed addresses in the 1.40 exe.
 
 | Function | Returns |
 |---|---|
-| `HudKit::getVersion()` | The HudKit version, for example `0.1`. |
+| `HudKit::getVersion()` | The HudKit version, for example `0.2`. |
 | `Image::getSize(file)` | `"width height"` of a `.png` or `.bmp` file, for example `"224 96"`. Returns `""` if the file is not found. |
 | `Time::getMs()` | The milliseconds since HudKit started. |
 | `Time::elapsed(tag)` | The seconds since the last call with the same tag. The first call returns `0`. |
+
+HudKit 0.2 also adds `Sprite::` functions: images a script can move, turn, scale, tint, crop
+and put in layers. They are experimental and not yet tested in the game; see
+`plugin/HudKit/sprites.cpp`.
 
 `Image::getSize` finds files the same way as the `<B>` tag in HUD text. It looks in `config`,
 then in mod folders, then in `base`. It finds loose files and files in zips.

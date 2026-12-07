@@ -85,8 +85,9 @@ The game draws a 2D image at the size of its bitmap, thus a 4x HUD image shows 4
 larger. HiResHud shows it at the stock size with all its pixels. See
 `hires/HiResHud/README.md`.
 
-1. Build `hires/HiResHud/HiResHud.vcxproj` (Release, Win32).
-2. Put `HiResHud.dll` and `hires/HiResHud/HiResHud.txt` in the `plugins` folder.
+1. Get `HiResHud.dll` and `HiResHud.txt` from the Releases page, or build
+   `hires/HiResHud/HiResHud.vcxproj` (Release, Win32) and use `hires/HiResHud/HiResHud.txt`.
+2. Put both in the `plugins` folder.
 
 ### Damage marks on skins: DamageScale.dll
 
@@ -95,8 +96,10 @@ size, thus on a skin that is 2 or 4 times larger the marks are 2 or 4 times smal
 DamageScale makes them the same relative size and puts them at the same places as on a
 stock skin. See `hires/DamageScale/README.md`.
 
-1. Build `hires/DamageScale/DamageScale.vcxproj` (Release, Win32).
-2. Put `DamageScale.dll` and `hires/DamageScale/DamageScale.txt` in the `plugins` folder.
+1. Get `DamageScale.dll` and `DamageScale.txt` from the Releases page, or build
+   `hires/DamageScale/DamageScale.vcxproj` (Release, Win32) and use
+   `hires/DamageScale/DamageScale.txt`.
+2. Put both in the `plugins` folder.
 3. Keep shape skins (armor, vehicles, turrets, stations) off any hrfix list.
 
 Both plugins are for the AfterHope 1.41 `Tribes.exe` only. With a different exe they do
@@ -105,7 +108,9 @@ install.
 
 ## Build
 
-Use `build.cmd` in each folder. You must have Visual Studio with the C++ x86 tools.
+Use `build.cmd` in `client-1.40` and `server-1.11`, and the `.vcxproj` files (Release, Win32)
+for the separate HiResHud, DamageScale and HudKit DLLs. You must have Visual Studio with the
+C++ x86 tools.
 
 ## Changes
 
