@@ -400,9 +400,63 @@ static bool Patch() {
     return true;
 }
 
-BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID) {
-    if (reason == DLL_PROCESS_ATTACH && Verify() && ConsoleReady())
-        Evaluate(Patch() ? "echo(\"SkiFix140 v6 loaded (off until a SkiFix server enables it)\");"
+// The checks, the code changes and the console calls are made on the game thread, at the first
+// frame (the first call to SwapBuffers), as in HiResHud. The plugin loader runs DllMain on a
+// different thread while the game runs. Up to v6, DllMain called the console from that thread:
+// with a -host start, this crashed the game while it compiled the mission scripts.
+static void Install() {
+    if (Verify() && ConsoleReady())
+        Evaluate(Patch() ? "echo(\"SkiFix140 v7 loaded (off until a SkiFix server enables it)\");"
                          : "echo(\"SkiFix140: a patch write failed; nothing patched\");");
+}
+
+typedef BOOL(WINAPI* SwapBuffersFn)(HDC);
+static SwapBuffersFn realSwapBuffers;
+static bool installed = false;
+
+static BOOL WINAPI HookSwapBuffers(HDC dc) {
+    if (!installed) {
+        installed = true;
+        Install();
+    }
+    return realSwapBuffers(dc);
+}
+
+// Replace gdi32 SwapBuffers in the import table of Tribes.exe (as HiResHud and HudKit do). This
+// is one pointer write, thus safe while the game thread runs. The hook stays: another plugin can
+// replace the same entry after this one.
+static bool HookImport() {
+    char* base = (char*)GetModuleHandleA(NULL);
+    IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir.VirtualAddress) return false;
+    for (IMAGE_IMPORT_DESCRIPTOR* imp = (IMAGE_IMPORT_DESCRIPTOR*)(base + dir.VirtualAddress); imp->Name; imp++) {
+        if (_stricmp(base + imp->Name, "gdi32.dll") || !imp->OriginalFirstThunk) continue;
+        IMAGE_THUNK_DATA* names = (IMAGE_THUNK_DATA*)(base + imp->OriginalFirstThunk);
+        IMAGE_THUNK_DATA* addrs = (IMAGE_THUNK_DATA*)(base + imp->FirstThunk);
+        for (; names->u1.AddressOfData; names++, addrs++) {
+            if (names->u1.Ordinal & IMAGE_ORDINAL_FLAG) continue;
+            IMAGE_IMPORT_BY_NAME* byName = (IMAGE_IMPORT_BY_NAME*)(base + names->u1.AddressOfData);
+            if (strcmp((const char*)byName->Name, "SwapBuffers")) continue;
+            DWORD old;
+            if (!VirtualProtect(&addrs->u1.Function, sizeof addrs->u1.Function, PAGE_READWRITE, &old))
+                return false;
+            realSwapBuffers = (SwapBuffersFn)addrs->u1.Function;
+            addrs->u1.Function = (ULONG_PTR)HookSwapBuffers;
+            VirtualProtect(&addrs->u1.Function, sizeof addrs->u1.Function, old, &old);
+            return true;
+        }
+    }
+    return false;
+}
+
+// Here only the console code is checked (Install does all the checks). No console call here.
+BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        bool console = true;
+        for (int i = 0; i < ConsoleChecks && console; i++) console = Same(Expected[i]);
+        if (!console || !HookImport())
+            OutputDebugStringA("SkiFix140: not the 1.40 retail client; nothing patched\n");
+    }
     return TRUE;
 }
