@@ -6,6 +6,8 @@
 //   Time::getMs()             Returns the milliseconds since HudKit started.
 //   Time::elapsed(tag)        Returns the seconds since the last call with the same tag.
 //
+// The Sprite:: functions are in sprites.cpp.
+//
 // All retail addresses in this file are for the Tribes 1.40 exe only.
 
 #include "pch.h"
@@ -13,7 +15,9 @@
 #include <string>
 #include <unordered_map>
 
-static const char* HUDKIT_VERSION = "0.1";
+static const char* HUDKIT_VERSION = "0.2";
+
+void HudKit_registerSprites();   // sprites.cpp
 
 // Retail 1.40 addresses.
 static void** const SIMGAME_INSTANCE = (void**)0x007510d8;   // SimGame::get() (00526070)
@@ -66,38 +70,51 @@ static bool hasImageExtension(const char* name) {
 	return dot && (!_stricmp(dot, ".png") || !_stricmp(dot, ".bmp"));
 }
 
+// Load a bitmap with the game's ResourceManager. The search is the same as for
+// <B> bitmaps: config first, then mods, then base, loose files and files in zips.
+// Returns the ResourceObject, or 0. The resource pointer is at +0x14 (five list
+// pointers come first). When you are done, call HudKit_unlockResource.
+void* HudKit_loadResource(const char* file, void** rmOut) {
+	// Only bitmaps: other resource types do not have a width and a height.
+	if (!hasImageExtension(file))
+		return 0;
+	void* rm = getResourceManager();
+	if (!rm)
+		return 0;
+	void* object = callThis2(RESMANAGER_LOAD, rm, (int)file, 0);
+	if (object && !*(void**)((char*)object + 0x14)) {
+		callThis2(RESMANAGER_UNLOCK, rm, (int)object, 0);
+		return 0;
+	}
+	*rmOut = rm;
+	return object;
+}
+
+// load() locks the resource. Unlock it again, or it stays in memory.
+void HudKit_unlockResource(void* rm, void* object) {
+	if (rm && object)
+		callThis2(RESMANAGER_UNLOCK, rm, (int)object, 0);
+}
+
 HK_FUNCTION(hk_getVersion) {
 	return HUDKIT_VERSION;
 }
 
 // Image::getSize("Modules/SkiJet/SkiJetSky.png") returns "224 96".
-// The search is the same as for <B> bitmaps: config first, then mods, then base,
-// loose files and files in zips.
 HK_FUNCTION(hk_imageGetSize) {
 	HK_ARGS();
 	if (argc != 1) {
 		Tribes::Echo("Image::getSize(file);");
 		return Tribes::Blank;
 	}
-	// Only bitmaps: other resource types do not have a width and a height.
-	if (!hasImageExtension(argv[0]))
-		return Tribes::Blank;
-	void* rm = getResourceManager();
-	if (!rm)
-		return Tribes::Blank;
-
-	// ResourceObject: the resource pointer is at +0x14 (five list pointers come first).
-	// GFXBitmap: width is at +0x10 and height is at +0x14 (formatControlString reads +0x10).
-	char* object = (char*)callThis2(RESMANAGER_LOAD, rm, (int)argv[0], 0);
+	void* rm = 0;
+	char* object = (char*)HudKit_loadResource(argv[0], &rm);
 	if (!object)
 		return Tribes::Blank;
+	// GFXBitmap: width is at +0x10 and height is at +0x14 (formatControlString reads +0x10).
 	char* bitmap = *(char**)(object + 0x14);
-	if (bitmap)
-		sprintf_s(sReturn, "%d %d", *(int*)(bitmap + 0x10), *(int*)(bitmap + 0x14));
-	else
-		sReturn[0] = 0;
-	// load() locks the resource. Unlock it again, or it stays in memory.
-	callThis2(RESMANAGER_UNLOCK, rm, (int)object, 0);
+	sprintf_s(sReturn, "%d %d", *(int*)(bitmap + 0x10), *(int*)(bitmap + 0x14));
+	HudKit_unlockResource(rm, object);
 	return sReturn;
 }
 
@@ -149,4 +166,5 @@ void HudKit_register() {
 	Tribes::AddFunction("Image::getSize", hk_imageGetSize);
 	Tribes::AddFunction("Time::getMs", hk_timeGetMs);
 	Tribes::AddFunction("Time::elapsed", hk_timeElapsed);
+	HudKit_registerSprites();
 }

@@ -163,6 +163,7 @@
   <ItemGroup>
     <ClCompile Include="delayed.cpp" />
     <ClCompile Include="hudkit.cpp" />
+    <ClCompile Include="sprites.cpp" />
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
