@@ -1,7 +1,7 @@
 # HiResHud
 
-HiResHud is a Tribes 1.40/1.41 plugin. It shows high resolution HUD and GUI images at the
-stock size on the screen, with all their pixels.
+HiResHud is a Tribes 1.40/1.41 plugin. It makes high resolution HUD, GUI and interior
+images show at the stock size, with all their pixels.
 
 ## The problem
 
@@ -9,21 +9,27 @@ The game draws a 2D image at the size of its bitmap. HUDs and GUI controls also 
 bitmap size to put the image on the screen. Thus an image with 4 times the pixels shows 4
 times larger, and in the wrong position.
 
-In 3D (interiors, skins, sky) the bitmap size has no effect. A 4x texture shows the same as
-stock. 3D textures do not need a plugin or a list.
+Interiors (buildings, bridges, towers) divide the texture coordinates by the bitmap size.
+Thus an interior texture with 4 times the pixels shows only its top left quarter, 4 times
+larger. The wall shows the stock number of pixels and the wrong part of the image.
+
+Shape skins (armor, vehicles) do not have this problem.
 
 ## What the plugin does
 
 For each image in `HiResHud.txt` (the stock sizes of the images in the stock
-`Interface.zip`):
+`Interface.zip` and in each stock `*DML.zip`):
 
 1. When the game loads the image, the plugin writes the stock size in the bitmap. All the
    game code then uses the stock size.
-2. When the game makes the OpenGL texture of the image, the plugin writes the real size
+2. When the game makes the mipmaps of an interior texture, the plugin writes the real size
+   for the duration of that step. The mipmaps thus have all the pixels.
+3. When the game makes the OpenGL texture of the image, the plugin writes the real size
    for the duration of that step. The texture thus has all the pixels.
 
-The plugin changes an image only if it is a power of 2 times larger than stock (2x, 4x,
-8x). For a different size, it writes a console line and does not change the image.
+The plugin changes an image only if its width and its height are each a power of 2 times
+the stock size (for example 4x, or 16x by 8x). For a different size, it writes a console
+line and does not change the image.
 
 The plugin loads nothing in advance and keeps nothing locked. It makes its code changes at
 the first frame, on the game thread.
@@ -32,30 +38,48 @@ the first frame, on the game thread.
 
 Put `HiResHud.dll` and `HiResHud.txt` in the `plugins` folder.
 
+Do not put shape skins (`Entities.zip` images) in `HiResHud.txt`. DamageScale reads the
+real skin width.
+
 The plugin works only with the AfterHope 1.41 `Tribes.exe` (MD5 `941a5ddb...`). With a
 different exe it writes "not the expected Tribes.exe; off" in the console and does nothing.
 
-## Test result
+## Test results
 
-Raindance, a mod folder with 4x copies of all 533 `Interface.zip` images. The game loaded
-179 of them in the test, and the plugin changed these 179. The HUD area (170x120 pixels, 4
-views) is the same as stock, pixel for pixel. The crosshair has the stock size and
-position. With no plugin, the HUD shows 4 times larger.
+HUD: Raindance, a mod folder with 4x copies of all 533 `Interface.zip` images. The game
+loaded 179 of them in the test, and the plugin changed these 179. The HUD area (170x120
+pixels, 4 views) is the same as stock, pixel for pixel. The crosshair has the stock size and
+position. With no plugin, the HUD shows 4 times larger. After `flushTextureCache()` (all
+textures are made again) the HUD is the same as stock. (This HUD test used the build before
+the mipmap step was added.)
 
-After `flushTextureCache()` (all textures are made again) the HUD is the same as stock. After
-a disconnect and a new game, the HUD images are the same as stock (the game kept the images
-loaded, thus the plugin did not change them again). Not tested: an image that the game frees
-and loads again.
+Interiors: Raindance, a mod folder with 4x test copies of the 39 textures of the base
+(`BETower2.dml`, `Esmall2.dml`). Each copy has a different color in each quarter and a line
+at each stock pixel. With no plugin, each panel of the tower shows one color: one quarter of
+the texture, 4 times larger. With the plugin, each panel shows all 4 colors, at the stock
+scale, with 4 lines for each stock pixel. The result is the same after
+`flushTextureCache()`, and after a disconnect and a new game (the game loads the textures
+again and the plugin changes them again).
+
+The same base with the Thumper Remains HD pack: the floor pad shows the full design at the
+stock scale, also after `flushTextureCache()` and after a new game. With no plugin it shows
+one corner of the design, 4 times larger.
+
+The Thumper Remains HD pack has 1121 map textures that are larger than their stock copy in
+a `*DML.zip`. The plugin accepts the size of all 1121.
 
 ## Known limits
 
-- The plugin is for images that are exact 2x, 4x or 8x copies of the stock images. The HD
-  packs of two installs (Thumper Remains, the hrfix install) have no such 2D images: their
-  2D images are new designs at other sizes, made to show at their real size. The plugin
-  does not change them.
+- For HUD and GUI images, the plugin is for exact 2x, 4x or 8x copies of the stock images.
+  The HD packs of two installs (Thumper Remains, the hrfix install) have no such 2D images:
+  their 2D images are new designs at other sizes, made to show at their real size. The
+  plugin does not change them.
 - 16-bit images are not changed.
-- Only the images of `Interface.zip` were tested. Images of `Shell.zip` (menus) and fonts
-  were not tested.
+- Not tested: images of `Shell.zip` (menus), fonts, terrain and sky.
+- The plugin finds an image by its name only. Thus `make_hr_lists.py` does not put a name
+  in the list if it is also a skin name, or if it has a different size in a different stock
+  zip. Now these 6 names are not in the list: `display5`, `door`, `light`, `metal_64b`,
+  `pannel2`, `wall1`. HD copies of these interior textures still show the wrong part.
 
 ## Build
 

@@ -73,21 +73,27 @@ functions for HUD scripts. See `hud/README.md`.
 
 ## High resolution textures (1.41)
 
-In 1.40/1.41, high resolution map textures (interiors, sky) and skins show correctly with
-no plugin and no list: their texture coordinates do not depend on the bitmap size. (A test
-with 4x copies of the stock textures on Raindance showed the same image as stock.) Two
-things need a plugin: HUD and GUI images (HiResHud), and damage marks on skins
-(DamageScale). The hrfix DLL and its lists are not necessary.
+In 1.40/1.41, three things need a plugin:
 
-### HUD and GUI images: HiResHud.dll
+- HUD and GUI images (HiResHud).
+- Interior textures (HiResHud).
+- Damage marks on skins (DamageScale).
+
+Shape skins show correctly with no plugin. The hrfix DLL and its lists are not necessary.
+
+### HUD, GUI and interior images: HiResHud.dll
 
 The game draws a 2D image at the size of its bitmap, thus a 4x HUD image shows 4 times
-larger. HiResHud shows it at the stock size with all its pixels. See
-`hires/HiResHud/README.md`.
+larger. Interiors divide the texture coordinates by the bitmap size, thus a 4x interior
+texture shows only its top left quarter, 4 times larger. HiResHud gives the game the stock
+size and uploads all the pixels. See `hires/HiResHud/README.md`.
 
 1. Get `HiResHud.dll` and `HiResHud.txt` from the Releases page, or build
    `hires/HiResHud/HiResHud.vcxproj` (Release, Win32) and use `hires/HiResHud/HiResHud.txt`.
 2. Put both in the `plugins` folder.
+
+The HiResHud of the v1.7 release does only HUD and GUI images. For interior textures, build
+it from this source until the next release.
 
 ### Damage marks on skins: DamageScale.dll
 
@@ -100,7 +106,8 @@ stock skin. See `hires/DamageScale/README.md`.
    `hires/DamageScale/DamageScale.vcxproj` (Release, Win32) and use
    `hires/DamageScale/DamageScale.txt`.
 2. Put both in the `plugins` folder.
-3. Keep shape skins (armor, vehicles, turrets, stations) off any hrfix list.
+3. Keep shape skins (armor, vehicles, turrets, stations) off any hrfix list and off
+   `HiResHud.txt`.
 
 Both plugins are for the AfterHope 1.41 `Tribes.exe` only. With a different exe they do
 nothing. `hires/make_hr_lists.py` makes `DamageScale.txt` and `HiResHud.txt` from a stock

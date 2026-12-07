@@ -1,8 +1,9 @@
-// HiResHud: high resolution HUD and GUI images at the stock size on the screen.
+// HiResHud: high resolution images that the game uses at the stock size.
 //
 // The game draws a 2D image (HUD, GUI) at the size of its bitmap: a 4x image shows 4x larger.
-// HUDs and GUI controls also use the bitmap size to put the image on the screen. In 3D
-// (interiors, skins, sky) the bitmap size has no effect, thus 3D needs no change.
+// HUDs and GUI controls also use the bitmap size to put the image on the screen.
+// Interiors (0x4f8840) divide the texture coordinates by the bitmap size: a 4x texture shows
+// only its top left quarter, 4x larger.
 //
 // For each image in plugins\HiResHud.txt (lines "name.png width height": the stock size),
 // this plugin:
@@ -13,6 +14,9 @@
 //      (0x426880): it writes the real size for the duration of the call. The texture thus
 //      has all the pixels. The 2D texture coordinates (0x422d50: coordinate / pow2(size))
 //      stay correct, because pow2(N * size) = N * pow2(size) when N is a power of 2.
+//   3. When the game makes the mipmaps of the image (0x4183b0, for interior textures): it
+//      writes the real size for the duration of the call. This function also makes a new
+//      32-bit copy of the pixels. With the stock size it copies only a part of the pixels.
 // The plugin loads nothing in advance and locks nothing. A resource that the game frees and
 // loads again goes through step 1 again.
 //
@@ -32,6 +36,8 @@
 //   0x426ba0  make the texture (__thiscall, 3 arguments). Called at 0x421336, 0x4218b8,
 //             0x422359, 0x422593, 0x423c56, 0x426e6d, 0x426ef9.
 //   0x426880  load the texture again (__thiscall, 1 argument). Called at 0x426e8a.
+//   0x4183b0  make the mipmaps and a 32-bit copy (__thiscall, 1 argument). Called at
+//             0x47bf81, 0x4963fa, 0x5731cd, 0x5892c1.
 //   0x403a10  CMDConsole::printf; 0x6e284c  the console
 // Bitmap fields: +0x10 width, +0x14 height, +0x18 stride, +0x1c bits per pixel, +0x28 pixels.
 #include <windows.h>
@@ -52,10 +58,13 @@ static const unsigned char LOAD_START[LOAD_COPY] = {
 static const unsigned CREATE = 0x00426ba0, RELOAD = 0x00426880;
 static const unsigned CREATE_CALLS[] = { 0x421336, 0x4218b8, 0x422359, 0x422593, 0x423c56, 0x426e6d, 0x426ef9 };
 static const unsigned RELOAD_CALLS[] = { 0x426e8a };
+static const unsigned MIPS = 0x004183b0;
+static const unsigned MIPS_CALLS[] = { 0x47bf81, 0x4963fa, 0x5731cd, 0x5892c1 };
 
 typedef void*(__thiscall* LoadFn)(void* manager, const char* name, int flag);
 typedef void(__thiscall* CreateFn)(void* cache, void* bitmap, unsigned filter, int stage);
 typedef void(__thiscall* ReloadFn)(void* cache, void* bitmap);
+typedef void(__thiscall* MipsFn)(void* bitmap, int flag);
 static LoadFn loadOriginal;  // the first 13 bytes of 0x415fd0, then a jump back
 
 // ---- The stock sizes (plugins\HiResHud.txt) ----
@@ -194,6 +203,19 @@ static void __fastcall reloadTexture(void* cache, void* /*edx*/, void* bitmap)
 	if (c) setSize(bitmap, c->stockW, c->stockH, c->stockStride);
 }
 
+// The function puts a new pixel buffer in the bitmap. Keep the new pointer in the entry, else
+// find() does not find the bitmap at the upload.
+static void __fastcall makeMipmaps(void* bitmap, void* /*edx*/, int flag)
+{
+	Changed* c = find(bitmap);
+	if (c) setSize(bitmap, c->width, c->height, c->stride);
+	((MipsFn)MIPS)(bitmap, flag);
+	if (c) {
+		c->pixels = PTR(bitmap, 0x28);
+		setSize(bitmap, c->stockW, c->stockH, c->stockStride);
+	}
+}
+
 // ---- Install ----
 
 static bool callsTo(const unsigned* sites, int count, unsigned target)
@@ -233,7 +255,8 @@ static void install()
 	}
 	if (memcmp(LOAD, LOAD_START, LOAD_COPY) != 0 ||
 		!callsTo(CREATE_CALLS, sizeof CREATE_CALLS / sizeof CREATE_CALLS[0], CREATE) ||
-		!callsTo(RELOAD_CALLS, sizeof RELOAD_CALLS / sizeof RELOAD_CALLS[0], RELOAD)) {
+		!callsTo(RELOAD_CALLS, sizeof RELOAD_CALLS / sizeof RELOAD_CALLS[0], RELOAD) ||
+		!callsTo(MIPS_CALLS, sizeof MIPS_CALLS / sizeof MIPS_CALLS[0], MIPS)) {
 		consolePrintf(*CONSOLE, 1, "HiResHud: not the expected Tribes.exe; off");
 		return;
 	}
@@ -252,6 +275,7 @@ static void install()
 	writeCode(LOAD, jump, sizeof jump);
 	redirectCalls(CREATE_CALLS, sizeof CREATE_CALLS / sizeof CREATE_CALLS[0], createTexture);
 	redirectCalls(RELOAD_CALLS, sizeof RELOAD_CALLS / sizeof RELOAD_CALLS[0], reloadTexture);
+	redirectCalls(MIPS_CALLS, sizeof MIPS_CALLS / sizeof MIPS_CALLS[0], makeMipmaps);
 	consolePrintf(*CONSOLE, 1, "HiResHud: on, %d stock sizes", refCount);
 }
 
