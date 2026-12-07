@@ -15,12 +15,14 @@ Prebuilt DLLs are on the [Releases](https://github.com/shadoh420/T1Fixes/release
 
 ## Client, all in one: T1Fixes140.dll (1.40)
 
-`T1Fixes140.dll` has all the 1.40 client plugins below: SkiFix140, StarFix140, HiResHud,
-DamageScale and HudKit. Use it in place of the separate DLLs, not with them: a second copy
-of a plugin finds the code already changed.
+`T1Fixes140.dll` has all the 1.40 client plugins below: SkiFix140, StarFix140, ItemFix140,
+HiResHud, DamageScale and HudKit. Use it in place of the separate DLLs, not with them: a
+second copy of a plugin finds the code already changed. (ItemFix140 is in the DLL that
+`build.cmd` makes; the v1.7 release DLL does not have it.)
 
-1. Remove `SkiFix140.dll`, `StarFix140.dll`, `HiResHud.dll`, `DamageScale.dll` and
-   `HudKit.dll` from the `plugins\` folder of the client, if they are there.
+1. Remove `SkiFix140.dll`, `StarFix140.dll`, `ItemFix140.dll`, `HiResHud.dll`,
+   `DamageScale.dll` and `HudKit.dll` from the `plugins\` folder of the client, if they are
+   there.
 2. Put `T1Fixes140.dll` in the `plugins\` folder.
 3. For high resolution textures, also put `HiResHud.txt` and `DamageScale.txt` there. Without
    them, HiResHud and DamageScale change nothing.
@@ -65,6 +67,23 @@ you is lower than your eyes, the sky between the horizon and the hills stays bla
 
 The plugin works only with the AfterHope 1.41 `Tribes.exe` (MD5 `941a5ddb...`). With a
 different exe it does nothing.
+
+## Item crash on connect: ItemFix140.dll (1.40)
+
+The script commands `getItemCount` and `getItemType` can crash the client. While the client
+gets the datablocks of a server, it already has the full item count, but some items are not
+there yet. A script that asks for an item at that time (for example an item HUD that asks
+each second) crashes the game at `Tribes.exe+0x899be`. ItemFix140 skips an item that is not
+there yet. After the download, the commands give the same results as stock.
+
+A call in a script that runs at start-up, before the plugin loader, crashes at `+0x8999c`
+(there is no datablock manager yet). A plugin cannot stop this crash, because it loads later.
+
+Put `ItemFix140.dll` in the `plugins\` folder of the client. It is for the AfterHope 1.41
+`Tribes.exe` only; with a different exe it does nothing. The plugin loader writes
+"ItemFix140Plugin" in the console when it loads the DLL. ItemFix140 itself writes nothing in
+the console: the loader runs it at the same time as the game, and a console call from it can
+crash the game.
 
 ## HUD games and HudKit (1.40)
 
