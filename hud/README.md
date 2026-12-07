@@ -42,7 +42,7 @@ You can move a game on the screen: drag it, the same as a stock HUD. Tribes keep
 
 ## Install HudKit
 
-1. Build `HudKit.dll` (see below).
+1. Get `HudKit.dll` from the [Releases](https://github.com/shadoh420/T1Fixes/releases) page (HudKit 0.1), or build it (see below).
 2. Close Tribes.
 3. Put `HudKit.dll` in the `plugins` folder of your Tribes folder.
 
@@ -116,7 +116,7 @@ python tools/skijet_art.py config/Modules/SkiJet
 
 ## License
 
-MIT, see `LICENSE`. Exception: the original HUDtris script and art stay Cowboy's. The MIT
+MIT, see `LICENSE` in the root folder of the repo. Exception: the original HUDtris script and art stay Cowboy's. The MIT
 license applies only to the 1.40 port changes in HUDtris.
 
 ## Credits

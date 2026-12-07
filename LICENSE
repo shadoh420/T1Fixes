@@ -25,7 +25,7 @@ SOFTWARE.
 Exception: HUDtris
 
 The MIT license above does not apply to the original HUDtris 1.1 script and art
-by Cowboy (c) 1999, in config/Modules/HUDtris. Cowboy keeps his rights. His only
-request is credit (see config/Modules/HUDtris/readme_HUDtris.txt). The MIT
-license applies only to the 1.40 port changes, which are marked "1.40 PORT" in
-config/Modules/HUDtris/HUDtris.acs.cs.
+by Cowboy (c) 1999, in hud/config/Modules/HUDtris. Cowboy keeps his rights. His
+only request is credit (see hud/config/Modules/HUDtris/readme_HUDtris.txt). The
+MIT license applies only to the 1.40 port changes, which are marked "1.40 PORT"
+in hud/config/Modules/HUDtris/HUDtris.acs.cs.

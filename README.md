@@ -111,3 +111,9 @@ Vehicle tests covered the Scout. We ran 300 unpiloted Scout trials and checked c
 - Known limits are listed in [docs/FINDINGS.md](docs/FINDINGS.md#7-known-limits).
 
 Details: [docs/FINDINGS.md](docs/FINDINGS.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE). Exception: the original HUDtris 1.1 script and art in
+`hud/config/Modules/HUDtris` stay Cowboy's. The MIT license applies only to the 1.40 port
+changes in HUDtris.
