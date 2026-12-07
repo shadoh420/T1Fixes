@@ -38,4 +38,4 @@ Visual Studio 2019 Build Tools, x86:
 `DamageScale.txt` comes from `hires/make_hr_lists.py` (the stock sizes of the PNG files in
 the stock `Entities.zip`):
 
-    python hires/make_hr_lists.py <stock Tribes folder> <HD Tribes folder> <output folder>
+    python hires/make_hr_lists.py <stock Tribes folder> <output folder>

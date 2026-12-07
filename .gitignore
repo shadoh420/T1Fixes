@@ -4,3 +4,5 @@
 *.lib
 hires/DamageScale/Release/
 hires/DamageScale/.vs/
+hires/HiResHud/Release/
+hires/HiResHud/.vs/

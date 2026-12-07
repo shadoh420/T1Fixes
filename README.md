@@ -35,7 +35,24 @@ After joining a server, let the map load and enter `echo($SkiFix::active);` in t
 The `hud` folder has two HUD games (HUDtris, SkiJet) and HudKit, a plugin that adds console
 functions for HUD scripts. See `hud/README.md`.
 
-## High resolution skins: DamageScale.dll (1.41)
+## High resolution textures (1.41)
+
+In 1.40/1.41, high resolution map textures (interiors, sky) and skins show correctly with
+no plugin and no list: their texture coordinates do not depend on the bitmap size. (A test
+with 4x copies of the stock textures on Raindance showed the same image as stock.) Two
+things need a plugin: HUD and GUI images (HiResHud), and damage marks on skins
+(DamageScale). The hrfix DLL and its lists are not necessary.
+
+### HUD and GUI images: HiResHud.dll
+
+The game draws a 2D image at the size of its bitmap, thus a 4x HUD image shows 4 times
+larger. HiResHud shows it at the stock size with all its pixels. See
+`hires/HiResHud/README.md`.
+
+1. Build `hires/HiResHud/HiResHud.vcxproj` (Release, Win32).
+2. Put `HiResHud.dll` and `hires/HiResHud/HiResHud.txt` in the `plugins` folder.
+
+### Damage marks on skins: DamageScale.dll
 
 The game stamps small damage bitmaps on a copy of a skin. They are made for the stock skin
 size, thus on a skin that is 2 or 4 times larger the marks are 2 or 4 times smaller.
@@ -46,8 +63,9 @@ stock skin. See `hires/DamageScale/README.md`.
 2. Put `DamageScale.dll` and `hires/DamageScale/DamageScale.txt` in the `plugins` folder.
 3. Keep shape skins (armor, vehicles, turrets, stations) off any hrfix list.
 
-DamageScale is for the AfterHope 1.41 `Tribes.exe` only. With a different exe it does
-nothing. `hires/make_hr_lists.py` makes `DamageScale.txt` and hrfix texture lists.
+Both plugins are for the AfterHope 1.41 `Tribes.exe` only. With a different exe they do
+nothing. `hires/make_hr_lists.py` makes `DamageScale.txt` and `HiResHud.txt` from a stock
+install.
 
 ## Build
 
