@@ -227,7 +227,8 @@ static void install()
 {
 	loadRefs();
 	if (refCount == 0) {
-		consolePrintf(*CONSOLE, 1, "HiResHud: plugins\\HiResHud.txt not found or empty; off");
+		// Level 0, plain text: normal without HD textures. Level 1 shows red.
+		consolePrintf(*CONSOLE, 0, "HiResHud: no plugins\\HiResHud.txt, HD images off");
 		return;
 	}
 	if (memcmp(LOAD, LOAD_START, LOAD_COPY) != 0 ||

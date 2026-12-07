@@ -63,7 +63,7 @@ static void loadRefs()
 	refCount = 0;
 	FILE* f;
 	if (fopen_s(&f, "plugins\\DamageScale.txt", "r") != 0) {
-		consolePrintf(*CONSOLE, 1, "DamageScale: plugins\\DamageScale.txt not found; marks at stock size");
+		consolePrintf(*CONSOLE, 0, "DamageScale: no plugins\\DamageScale.txt, marks at stock size");
 		return;
 	}
 	char line[256], name[128];
