@@ -1,5 +1,5 @@
 @echo off
-rem Builds SkiFix140.dll (32-bit, static CRT) with the newest installed Visual Studio C++ tools.
+rem Builds SkiFix140.dll and StarFix140.dll (32-bit, static CRT) with the newest installed Visual Studio C++ tools.
 setlocal EnableDelayedExpansion
 set "VS="
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -12,3 +12,6 @@ cd /d "%~dp0"
 cl /nologo /O2 /MT /W4 /EHsc /LD SkiFix140.cpp /link /OUT:SkiFix140.dll || exit /b 1
 del /q SkiFix140.obj SkiFix140.exp SkiFix140.lib 2>nul
 echo Built %~dp0SkiFix140.dll
+cl /nologo /O2 /MT /W4 /EHsc /LD StarFix140.cpp /link /OUT:StarFix140.dll || exit /b 1
+del /q StarFix140.obj StarFix140.exp StarFix140.lib 2>nul
+echo Built %~dp0StarFix140.dll

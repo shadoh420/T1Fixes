@@ -30,6 +30,25 @@ The plugin operates only on the stock 1.11 `Tribes.exe`. On a different file, it
 
 After joining a server, let the map load and enter `echo($SkiFix::active);` in the 1.40 client console. With `SkiFix140.dll` loaded, `1` means the server enabled matching movement prediction. `0` means the client is still using stock prediction, as it does on a server without SkiFix.
 
+## Night sky stars: StarFix140.dll (1.40)
+
+In 1.40 the night sky is black: the client draws the stars but nobody sees them. 1.40
+gives every star the depth 1.0, while 1.11 and the 1.50 source give each star its projected
+depth. A star at depth 1.0 is not seen on the 1.40 surface. StarFix140 gives the stars the
+depth `$StarFix::depth` (default 0.9999): visible, and behind the terrain.
+
+1. Put `StarFix140.dll` in the `plugins\` folder of the client (the same loader as SkiFix140).
+2. The console shows `StarFix140 loaded: star depth 0.9999`.
+
+You can change `$StarFix::depth` in the console during a game. The value must be below 1.0
+(at 1.0 the stars disappear) and close to it (lower values can put stars over the hills).
+
+As on stock 1.11, there are no stars below the camera's horizon. If the terrain in front of
+you is lower than your eyes, the sky between the horizon and the hills stays black.
+
+The plugin works only with the AfterHope 1.41 `Tribes.exe` (MD5 `941a5ddb...`). With a
+different exe it does nothing.
+
 ## HUD games and HudKit (1.40)
 
 The `hud` folder has two HUD games (HUDtris, SkiJet) and HudKit, a plugin that adds console
