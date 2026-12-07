@@ -30,6 +30,25 @@ The plugin operates only on the stock 1.11 `Tribes.exe`. On a different file, it
 
 After joining a server, let the map load and enter `echo($SkiFix::active);` in the 1.40 client console. With `SkiFix140.dll` loaded, `1` means the server enabled matching movement prediction. `0` means the client is still using stock prediction, as it does on a server without SkiFix.
 
+## HUD games and HudKit (1.40)
+
+The `hud` folder has two HUD games (HUDtris, SkiJet) and HudKit, a plugin that adds console
+functions for HUD scripts. See `hud/README.md`.
+
+## High resolution skins: DamageScale.dll (1.41)
+
+The game stamps small damage bitmaps on a copy of a skin. They are made for the stock skin
+size, thus on a skin that is 2 or 4 times larger the marks are 2 or 4 times smaller.
+DamageScale makes them the same relative size and puts them at the same places as on a
+stock skin. See `hires/DamageScale/README.md`.
+
+1. Build `hires/DamageScale/DamageScale.vcxproj` (Release, Win32).
+2. Put `DamageScale.dll` and `hires/DamageScale/DamageScale.txt` in the `plugins` folder.
+3. Keep shape skins (armor, vehicles, turrets, stations) off any hrfix list.
+
+DamageScale is for the AfterHope 1.41 `Tribes.exe` only. With a different exe it does
+nothing. `hires/make_hr_lists.py` makes `DamageScale.txt` and hrfix texture lists.
+
 ## Build
 
 Use `build.cmd` in each folder. You must have Visual Studio with the C++ x86 tools.

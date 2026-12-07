@@ -1,14 +1,12 @@
-# T1HudStuff
+# HUD games and HudKit
 
-HUD games and a HUD plugin for Tribes 1.40.
+HUD games and a HUD plugin for Tribes 1.40. The paths in this file start at the `hud` folder.
 
 | Item | What it is | Needs the plugin |
 |---|---|---|
 | `config/Modules/HUDtris` | Cowboy's HUDtris 1.1 (1999), ported to 1.40. A falling-block game in a HUD. | No |
 | `config/Modules/SkiJet` | SkiJet. An original endless runner in a HUD. | No |
 | `plugin/HudKit` | HudKit. A plugin that adds console functions for HUD scripts. | (is the plugin) |
-| `plugin/DamageScale` | DamageScale. A plugin that makes damage marks the correct size on high resolution skins. | (is a plugin) |
-| `tools/make_hr_lists.py` | Makes `DamageScale.txt` and hrfix texture lists. | No |
 
 ## Install the HUD games
 
@@ -44,7 +42,7 @@ You can move a game on the screen: drag it, the same as a stock HUD. Tribes keep
 
 ## Install HudKit
 
-1. Get `HudKit.dll` from the Releases page, or build it (see below).
+1. Build `HudKit.dll` (see below).
 2. Close Tribes.
 3. Put `HudKit.dll` in the `plugins` folder of your Tribes folder.
 
@@ -88,20 +86,6 @@ From a command line:
 ```
 MSBuild plugin\HudKit\HudKit.vcxproj -p:Configuration=Release -p:Platform=Win32
 ```
-
-## DamageScale
-
-The game stamps small damage bitmaps on a copy of a skin. They are made for the stock skin
-size, thus on a skin that is 2 or 4 times larger the marks are 2 or 4 times smaller.
-DamageScale makes them the same relative size and puts them at the same places as on a
-stock skin. See `plugin/DamageScale/README.md`.
-
-1. Build it (as HudKit, with `plugin/DamageScale/DamageScale.vcxproj`).
-2. Put `DamageScale.dll` and `plugin/DamageScale/DamageScale.txt` in the `plugins` folder.
-3. Keep shape skins (armor, vehicles, turrets, stations) off any hrfix list.
-
-DamageScale is for the AfterHope 1.41 `Tribes.exe` only. With a different exe it does
-nothing.
 
 ## Tests
 

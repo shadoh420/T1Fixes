@@ -35,7 +35,7 @@ Visual Studio 2019 Build Tools, x86:
 
     MSBuild.exe DamageScale.vcxproj /p:Configuration=Release /p:Platform=Win32
 
-`DamageScale.txt` comes from `tools/make_hr_lists.py` (the stock sizes of the PNG files in
+`DamageScale.txt` comes from `hires/make_hr_lists.py` (the stock sizes of the PNG files in
 the stock `Entities.zip`):
 
-    python tools/make_hr_lists.py <stock Tribes folder> <HD Tribes folder> <output folder>
+    python hires/make_hr_lists.py <stock Tribes folder> <HD Tribes folder> <output folder>

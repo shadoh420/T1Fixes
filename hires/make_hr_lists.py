@@ -97,7 +97,7 @@ def main():
         else:
             other[szip] = other.get(szip, 0) + 1
     with open(os.path.join(out_dir, 'mjhires_full.acs.cs'), 'w', newline='\r\n') as f:
-        f.write('// hrfix list made by tools/make_hr_lists.py (T1HudStuff) from %s.\n' % hd_root)
+        f.write('// hrfix list made by hires/make_hr_lists.py (T1Fixes) from %s.\n' % hd_root)
         f.write('// The 2024 list (%d lines), then %d map textures that the install has at a larger\n' % (len(old), len(added)))
         f.write('// size than stock. No throwaway server: the DLL reads the list at the first connect.\n')
         f.write('// Do not add shape skins (armor, vehicles, turrets, stations): see DamageScale.\n')

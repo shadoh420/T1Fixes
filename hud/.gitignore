@@ -3,7 +3,5 @@ plugin/HudKit/Release/
 plugin/HudKit/Debug/
 plugin/HudKit/x64/
 plugin/HudKit/.vs/
-plugin/DamageScale/Release/
-plugin/DamageScale/.vs/
 *.user
 *.aps

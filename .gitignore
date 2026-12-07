@@ -2,3 +2,5 @@
 *.obj
 *.exp
 *.lib
+hires/DamageScale/Release/
+hires/DamageScale/.vs/
