@@ -37,14 +37,17 @@ different exe it writes "not the expected Tribes.exe; off" in the console and do
 
 ## Test result
 
-Raindance, 4x copies of all 533 `Interface.zip` images: the HUD area is the same as stock,
-pixel for pixel. The crosshair is at the stock size and position. With no plugin, the HUD
-shows 4 times larger.
+Raindance, a mod folder with 4x copies of all 533 `Interface.zip` images. The game loaded
+179 of them in the test, and the plugin changed these 179. The HUD area (170x120 pixels, 4
+views) is the same as stock, pixel for pixel. The crosshair has the stock size and
+position. With no plugin, the HUD shows 4 times larger.
 
 ## Known limits
 
-- The T1OpenGLMods overlay ("Show Custom Crosshair") does not replace a high resolution
-  crosshair. The game crosshair shows.
+- The plugin is for images that are exact 2x, 4x or 8x copies of the stock images. The HD
+  packs of two installs (Thumper Remains, the hrfix install) have no such 2D images: their
+  2D images are new designs at other sizes, made to show at their real size. The plugin
+  does not change them.
 - 16-bit images are not changed.
 - Only the images of `Interface.zip` were tested. Images of `Shell.zip` (menus) and fonts
   were not tested.
