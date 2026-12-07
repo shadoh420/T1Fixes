@@ -1,0 +1,12 @@
+# Checks that every plugin still compiles and links. It does not run Tribes.
+name: build
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: client-1.40\build.cmd
+        shell: cmd
+      - run: server-1.11\build.cmd
+        shell: cmd
