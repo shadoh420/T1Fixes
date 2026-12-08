@@ -106,6 +106,36 @@ The median gap between packets to a bot was 100 ms in all runs. No console error
 Known limit: the wait does not track a connection's ping and resend timers. These can run up to
 one tick (32 ms) late. Their intervals are hundreds of milliseconds.
 
+## Server console: ConsolePoll.dll (1.11)
+
+A dedicated server's console window checks for typed input on every pass of the main loop. Under
+Wine each check is a round trip to `conhost.exe`, hundreds of times a second.
+
+If you never type in the server's console window, you do not need this plugin. Add
+`$WinConsoleEnabled = false;` to the server config instead. The window then shows nothing and takes
+no input, and `console.log` is written as before. That setting also removes the cost of console
+output, so it saves more than the plugin.
+
+If you use the console window, ConsolePoll keeps it but checks for input at most every 100 ms.
+Typed keys appear up to 100 ms later. Output is not changed.
+
+1. Make sure the server has a compatible `mem.dll` plugin loader (see SkiFix above).
+2. Put `ConsolePoll.dll` in the `plugins\` folder of the server.
+3. Add `$PluginLoader::ConsolePoll = True;` to `plugins\scripts\PluginLoader.cs`.
+
+The release DLLs do not have ConsolePoll yet. `build.cmd` in `server-1.11` builds it.
+
+Results on the same Wine 11 cloud VM as IdleWait, with 5 connected clients that only walk, then 2
+bots more. CPU is the whole server, as a share of one vCPU. The console runs in every case except
+the last column.
+
+| Test | Console on | ConsolePoll | `$WinConsoleEnabled = false;` |
+|---|---|---|---|
+| With IdleWait: 5 clients | 10.3%, 10.3% | 8.7% | 8.4% |
+| With IdleWait: 7 clients | 22.0%, 18.7% | 17.1% | 12.1% |
+| Stock loop: 5 clients | 26.4% | 16.6% | |
+| Stock loop: 7 clients | 36.1% | 25.2% | |
+
 ## Client: SkiFix140.dll (1.40)
 
 1. Make sure the `rasadhlp.dll` plugin loader is installed next to the client's `Tribes.exe`. On Windows 8 or later, this loader also needs the `AutodialDLL` registry fix.
