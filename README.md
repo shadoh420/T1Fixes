@@ -100,6 +100,12 @@ In 1.40/1.41, three things need a plugin:
 
 Shape skins show correctly with no plugin. The hrfix DLL and its lists are not necessary.
 
+Terrain tiles (in the `*DML.zip` files) also need no plugin. In our tests on Raindance,
+4x copies of the 146 lush tiles showed all their pixels near and far, also from 120 m above
+the ground, with and without HiResHud. The two gave the same image. Not tested: the other
+terrain types (desert, ice, mars, mud, and so on) and terrain detail settings below the
+maximum.
+
 ### HUD, GUI and interior images: HiResHud.dll
 
 The game draws a 2D image at the size of its bitmap, thus a 4x HUD image shows 4 times
@@ -111,8 +117,8 @@ size and uploads all the pixels. See `hires/HiResHud/README.md`.
    `hires/HiResHud/HiResHud.vcxproj` (Release, Win32) and use `hires/HiResHud/HiResHud.txt`.
 2. Put both in the `plugins` folder.
 
-The HiResHud of the v1.7 release does only HUD and GUI images. For interior textures, build
-it from this source until the next release.
+The HiResHud of the v1.7 release does only HUD and GUI images. Use v1.8 or later for
+interior textures.
 
 ### Damage marks on skins: DamageScale.dll
 
