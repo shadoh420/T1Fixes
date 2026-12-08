@@ -40,6 +40,8 @@ On stock 1.11 under Wine, the 5,120-byte LT `mem.dll` loaded SkiFix v9. Its SHA-
 
 The plugin operates only on the stock 1.11 `Tribes.exe`. On a different file, it does not change the game.
 
+When the first player moves, `console.log` shows `SkiFix v9 active: players get 8 collision passes per tick`.
+
 ## Server CPU: IdleWait.dll (1.11)
 
 A dedicated 1.11 server ends every pass of its main loop with `Sleep(1)`. The game advances only
@@ -75,8 +77,6 @@ Settings (read once a second, so you can change them while the server runs):
 
 Both waits are on if the settings are not set. Before it changes anything, the plugin checks every
 byte of the game that it uses. If one is different, it does not load.
-
-The release DLLs do not have IdleWait yet. `build.cmd` in `server-1.11` builds it.
 
 Results on stock 1.11 with SkiFix and one other plugin. On the cloud VM, each test was stock, then
 IdleWait, then stock again. In the stock runs, IdleWait was loaded with `$pref::serverIdleWait = 0;`. "Bots" are
@@ -122,8 +122,6 @@ Typed keys appear up to 100 ms later. Output is not changed.
 1. Make sure the server has a compatible `mem.dll` plugin loader (see SkiFix above).
 2. Put `ConsolePoll.dll` in the `plugins\` folder of the server.
 3. Add `$PluginLoader::ConsolePoll = True;` to `plugins\scripts\PluginLoader.cs`.
-
-The release DLLs do not have ConsolePoll yet. `build.cmd` in `server-1.11` builds it.
 
 Results on the same Wine 11 cloud VM as IdleWait, with 5 connected clients that only walk, then 2
 bots more. CPU is the whole server, as a share of one vCPU. The console runs in every case except
