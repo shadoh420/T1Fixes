@@ -1,5 +1,5 @@
 @echo off
-rem Builds SkiFix.dll and IdleWait.dll (32-bit, static CRT) with the newest installed Visual Studio C++ tools.
+rem Builds SkiFix.dll, IdleWait.dll and ConsolePoll.dll (32-bit, static CRT) with the newest installed Visual Studio C++ tools.
 setlocal EnableDelayedExpansion
 set "VS="
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -11,5 +11,6 @@ call "%VS%\VC\Auxiliary\Build\vcvars32.bat" >nul || exit /b 1
 cd /d "%~dp0"
 cl /nologo /O2 /MT /W4 /EHsc /LD SkiFix.cpp /link /OUT:SkiFix.dll || exit /b 1
 cl /nologo /O2 /MT /W4 /EHsc /LD IdleWait.cpp /link /OUT:IdleWait.dll || exit /b 1
-del /q SkiFix.obj SkiFix.exp SkiFix.lib IdleWait.obj IdleWait.exp IdleWait.lib 2>nul
-echo Built %~dp0SkiFix.dll and %~dp0IdleWait.dll
+cl /nologo /O2 /MT /W4 /EHsc /LD ConsolePoll.cpp /link /OUT:ConsolePoll.dll || exit /b 1
+del /q SkiFix.obj SkiFix.exp SkiFix.lib IdleWait.obj IdleWait.exp IdleWait.lib ConsolePoll.obj ConsolePoll.exp ConsolePoll.lib 2>nul
+echo Built %~dp0SkiFix.dll, %~dp0IdleWait.dll and %~dp0ConsolePoll.dll
