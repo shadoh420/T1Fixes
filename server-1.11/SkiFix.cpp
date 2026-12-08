@@ -228,7 +228,7 @@ extern "C" void __cdecl AddTickTriggers(BYTE* self, const float* target, ImageVe
     const float endSpeed = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     const float speed = (startSpeed > endSpeed ? startSpeed : endSpeed) + TriggerReachMargin;
     const float reach = speed * dt;
-    if (announce) { announce = false; Evaluate("echo(\"SkiFix v9 active: players get 8 collision passes per tick\");"); }
+    if (announce) { announce = false; Evaluate("echo(\"SkiFix v10 active: players get 8 collision passes per tick\");"); }
     tick.self = self; tick.target = target; tick.list = list; tick.seenCount = 0;
     for (int i = 0; i < 3; i++) { tick.low[i] = p[i] - reach; tick.high[i] = p[i] + reach; }
     RememberTriggers(list, 0);                       // the native list's own triggers
@@ -456,10 +456,21 @@ __declspec(naked) void ItemUpdatePriorityThunk()
 
 // Client handshake: a 1.40 client with SkiFix140 sends remoteEval(2048, SkiFixHello) on connect, and
 // this answer switches on its matching prediction. Defined only while this plugin is active.
+//
+// From v10 a client also sends its SkiFix version and game (140 for SkiFix140, 150 for the 1.50
+// client), and the answer adds this server's version and game: remoteSkiFix(1, 10, 111). The first
+// argument stays 1: SkiFix140 v7 and older switch on only for exactly 1, and the script engine drops
+// arguments a function does not declare, so older clients and servers ignore the new ones. The
+// server logs the client's version as a number (a client string could forge console log lines); a
+// client without one logs as 0, which is SkiFix140 v7 or older.
 const DWORD ConsolePointer = 0x6583c4;  // CMDConsole* (0x5f3c8c returns it)
 const DWORD ConsoleEvaluate = 0x5f41a8; // eax = console, edx = text, ecx = echo, 2 stack args (ret 8)
 const BYTE ConsoleEvaluateNative[8] = {0x55, 0x8b, 0xec, 0x53, 0x56, 0x57, 0x8b, 0xf2};
-const char HelloDefinition[] = "function remoteSkiFixHello(%clientId) { remoteEval(%clientId, SkiFix, 1); }";
+const char HelloDefinition[] =
+    "function remoteSkiFixHello(%clientId, %version, %game) { %version = %version + 0; %game = %game + 0; "
+    "if (%version < 1) echo(\"SkiFix: client \" @ %clientId @ \" has a SkiFix client without a version (SkiFix140 v7 or older)\"); "
+    "else echo(\"SkiFix: client \" @ %clientId @ \" has a SkiFix client: game \" @ %game @ \", version \" @ %version); "
+    "remoteEval(%clientId, SkiFix, 1, 10, 111); }";
 
 __declspec(naked) void Evaluate(const char*)
 {
@@ -676,7 +687,7 @@ public:
     double interfaceVersion = 4.0; // MSVC pads the vtable pointer to 8 for this double
     const char* name = "SkiFix";
     const char* name2 = "SkiFix";
-    const char* version = "9";
+    const char* version = "10";
     int flags = 1;
     bool active = false;
 };
