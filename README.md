@@ -40,6 +40,72 @@ On stock 1.11 under Wine, the 5,120-byte LT `mem.dll` loaded SkiFix v9. Its SHA-
 
 The plugin operates only on the stock 1.11 `Tribes.exe`. On a different file, it does not change the game.
 
+## Server CPU: IdleWait.dll (1.11)
+
+A dedicated 1.11 server ends every pass of its main loop with `Sleep(1)`. The game advances only
+in 32 ms ticks, so most passes do nothing. On Windows the loop runs about 64 times a second. Under
+Wine, `Sleep(1)` returns after 1-3 ms, so the loop runs about 300 times a second and an empty
+server uses about a fifth of a CPU core.
+
+IdleWait replaces that `Sleep(1)` with a wait on the server's UDP sockets. The wait ends at the
+first of these:
+
+- the next 32 ms tick;
+- the next packet that is due to a connected client;
+- the arrival of a packet.
+
+No wait is shorter than the stock `Sleep(1)`. The plugin measures how long it takes on the machine,
+so the loop never runs more often than on stock.
+
+While a client is connected, the server reads a 1 ms clock to decide when a packet is due. Stock
+1.11 reads `GetTickCount`, which moves in steps of about 16 ms, so a packet can leave up to one
+step late. With the 1 ms clock, each packet leaves when it is due.
+
+1. Make sure the server has a compatible `mem.dll` plugin loader (see SkiFix above).
+2. Put `IdleWait.dll` in the `plugins\` folder of the server.
+3. Add `$PluginLoader::IdleWait = True;` to `plugins\scripts\PluginLoader.cs`.
+
+Settings (read once a second, so you can change them while the server runs):
+
+| Setting | Effect |
+|---|---|
+| `$pref::serverIdleWait = 0;` | Always use the stock `Sleep(1)`. |
+| `$pref::serverOccupiedWait = 0;` | Use the stock `Sleep(1)` while a client is connected, and the stock send clock. |
+| `$pref::serverWaitStats = 1;` | Every 10 s, show loops per second, time waited, and how late ticks and packets were. |
+
+Both waits are on if the settings are not set. Before it changes anything, the plugin checks every
+byte of the game that it uses. If one is different, it does not load.
+
+The release DLLs do not have IdleWait yet. `build.cmd` in `server-1.11` builds it.
+
+Results on stock 1.11 with SkiFix and one other plugin. On the cloud VM, each test was stock, then
+IdleWait, then stock again. In the stock runs, IdleWait was loaded with `$pref::serverIdleWait = 0;`. "Bots" are
+scripted clients that move and fire. The packet gaps were recorded by one of the bots.
+
+| Test | Stock | IdleWait |
+|---|---|---|
+| Wine 11, 2-vCPU cloud VM, empty: CPU (one vCPU) | 21.4%, 21.6% | 5.4% |
+| Same VM, 2 bots: CPU | 22.1%, 24.0% | 7.5% |
+| Same VM, 2 bots: context switches per second | 8,138, 8,184 | 2,312 |
+| Same VM, 2 bots: average tick late | 6.4, 6.1 ms | 5.9 ms |
+| Same VM, 2 bots: maximum packet late | 79, 72 ms | 178 ms (one 10 s window; the other four 39-80 ms) |
+| Same VM, 2 bots: packets to a bot 150 ms or more apart (one minute) | 26, 25 | 14 |
+| Same VM, 2 bots: longest gap between packets to a bot | 181, 170 ms | 201 ms |
+| Same VM, two more plugins, 5 connected clients that only walk: CPU | 22.2%, 22.2% | 11.6% |
+| Same, plus 2 bots: CPU | 29.6%, 28.0% | 20.6% |
+| Same, plus 2 bots: average tick late | 7.3, 7.5 ms | 6.1 ms |
+| Same, plus 2 bots: packets to a bot 150 ms or more apart (one minute) | 34, 33 | 20 |
+| Same, plus 2 bots: longest gap between packets to a bot | 389, 201 ms | 370 ms |
+| Windows 10, empty: loops per second | 64 | 31 |
+| Windows 10, 4 bots: loops per second | 64 | 51 |
+| Windows 10, 4 bots: average / maximum packet late | 9.6 / 41 ms | 9.1 / 13 ms |
+| Windows 10, 12 bots: loops per second | 64 | 64 |
+
+The median gap between packets to a bot was 100 ms in all runs. No console errors.
+
+Known limit: the wait does not track a connection's ping and resend timers. These can run up to
+one tick (32 ms) late. Their intervals are hundreds of milliseconds.
+
 ## Client: SkiFix140.dll (1.40)
 
 1. Make sure the `rasadhlp.dll` plugin loader is installed next to the client's `Tribes.exe`. On Windows 8 or later, this loader also needs the `AutodialDLL` registry fix.
