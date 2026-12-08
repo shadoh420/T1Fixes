@@ -11,13 +11,15 @@
 //   - the next packet due to a connected client (each stream's checkPacketSend gates, read right after
 //     it runs in the same frame: send interval, sequence cap, window, needsReply);
 //   - the first datagram to arrive.
-// The frame that did the work under Sleep(1) still runs, at the same moment or sooner. No wait is
-// shorter than the stock Sleep(1) (its running cost is measured: ~15.6 ms on Windows, 1-3 ms under
-// Wine): work due sooner, or a datagram that ends the wait sooner, gets the stock Sleep(1). So the loop
-// never runs more often than on stock, however busy the server or however many datagrams arrive.
+// The frame that did the work under Sleep(1) still runs, at the same moment or sooner. Work due sooner
+// than the stock Sleep(1) takes (its running cost is measured: ~15.6 ms on Windows, 1-3 ms under Wine)
+// gets the stock Sleep(1). A datagram can end a wait sooner than that, so each one is read at once; only
+// every 8th wake in a row that ends early also takes the stock Sleep(1). So under a datagram flood the
+// loop can run more often than on stock (measured under Wine: ~30 loops/s empty, up to ~380 loops/s at
+// ~1,550 datagrams/s, ticks still on time); otherwise it never runs more often than stock's.
 //
 // Known limit: VC pings and resends are not modelled; the wait is capped at the next tick, so they run
-// at most 32 ms late (their intervals are hundreds of ms). Mirror VCProtocol::checkTimeout if that
+// at most 32 ms late (VCProtocol::checkTimeout runs at 3,000 ms intervals). Mirror checkTimeout if that
 // ever matters.
 //
 // Send clock: stock checkPacketSend gates on GetTickCount, which moves in ~15.6 ms steps on Windows
@@ -198,6 +200,8 @@ __declspec(naked) void __stdcall Evaluate(const char* /*text*/)
 
 bool prefIdle = true, prefOccupied = true, prefStats = false;
 bool fineSendClock;              // checkPacketSend reads FineTick (both waits on), else GetTickCount
+bool consoleFreed, announced;
+int fastWakes;
 LONGLONG qpcBase;
 DWORD tickBase;
 DWORD prefsReadAt;
@@ -226,7 +230,7 @@ struct Stats {
 DWORD statsAt, lastTickTime;
 LARGE_INTEGER qpcFrequency;
 // How long the stock Sleep(1) takes here (running average): ~15.6 ms on Windows, 1-3 ms under Wine.
-// No wait is shorter, so the loop never runs more often than stock's, however busy the server.
+// No wait for work is shorter; a wait a datagram ends sooner is backed off only on every 8th in a row.
 double stockSleepMs = 1.0;
 
 bool PrefOn(const char* name)
@@ -235,7 +239,7 @@ bool PrefOn(const char* name)
     return !(v[0] == '0' || v[0] == 'f' || v[0] == 'F');   // unset = on
 }
 
-void ReadPrefs()
+void ReadPrefs(bool worldReady)
 {
     if (!*(DWORD*)ConsolePointer || GetTickCount() - prefsReadAt < 1000) return;
     prefsReadAt = GetTickCount();
@@ -244,16 +248,27 @@ void ReadPrefs()
     fineSendClock = prefIdle && prefOccupied;
     const char* s = GetVariable("pref::serverWaitStats");
     prefStats = s[0] == '1' || s[0] == 't' || s[0] == 'T';
+    if (worldReady && !consoleFreed)
+    {
+        const char* wc = GetVariable("WinConsoleEnabled");
+        if (wc[0] == '0' || wc[0] == 'f' || wc[0] == 'F')
+        {
+            FreeConsole();       // close the unused console window (and idle conhost.exe under Wine)
+            consoleFreed = true;
+        }
+    }
 }
 
 // ---- send timing --------------------------------------------------------------------------------
 
-// GetTickCount's epoch at 1 ms resolution; wraps as GetTickCount does.
+// GetTickCount's epoch at 1 ms resolution; wraps as GetTickCount does (overflow-safe at any QPC frequency).
 DWORD FineTick()
 {
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
-    return tickBase + (DWORD)((now.QuadPart - qpcBase) * 1000 / qpcFrequency.QuadPart);
+    const ULONGLONG d = (ULONGLONG)(now.QuadPart - qpcBase);
+    const ULONGLONG f = (ULONGLONG)qpcFrequency.QuadPart;
+    return tickBase + (DWORD)((d / f) * 1000 + (d % f) * 1000 / f);
 }
 
 // checkPacketSend's clock (it calls this in place of GetTickCount; stdcall, keeps ebx, esi, edi, ebp).
@@ -325,10 +340,16 @@ __declspec(naked) void SendThunk()
 
 // ---- sockets --------------------------------------------------------------------------------------
 
-// Learns each socket the game receives on. An inactive transport calls recvfrom with no socket
-// (WSAENOTSOCK); one of those in the set would fail every select.
+// Learns each socket the game receives on. Inactive transports (such as IPX) poll recvfrom(0) every
+// loop pass; returning WSAENOTSOCK directly avoids a kernel/wineserver round trip and keeps invalid
+// handles out of the select() set.
 int WINAPI RecvFromHook(SOCKET s, char* buf, int len, int flags, sockaddr* from, int* fromLen)
 {
+    if (s == 0 || s == INVALID_SOCKET)
+    {
+        WSASetLastError(WSAENOTSOCK);
+        return SOCKET_ERROR;
+    }
     const int received = realRecvFrom(s, buf, len, flags, from, fromLen);
     if (received >= 0 || WSAGetLastError() != WSAENOTSOCK)   // reading the error leaves it set
     {
@@ -388,14 +409,20 @@ void __stdcall WaitForWork(DWORD ms, BYTE* game)
 {
     const DWORD sendWait = frameSendWait;
     const int streams = frameStreams;
+    const bool worldReady = game && At<DWORD>(game, GameServerWorld);
     frameSendWait = NoTimer;
     stats.frames++;
-    ReadPrefs();
+    ReadPrefs(worldReady);
     Report();
     frameStreams = 0;
 
-    if (!game || !At<DWORD>(game, GameServerWorld))
+    if (!worldReady)
         return StockSleep(ms, NoWorld);
+    if (!announced && *(DWORD*)ConsolePointer)
+    {
+        announced = true;
+        Evaluate("echo(\"IdleWait v2: on\");");
+    }
     // Tick lateness: how far this frame's start was past the tick it ran (serverProcess ticks once
     // frameStart reaches sg.currentTime + 32, and has just advanced sg.currentTime to it).
     if (TickTime != lastTickTime)
@@ -442,8 +469,18 @@ void __stdcall WaitForWork(DWORD ms, BYTE* game)
     {
         stats.byPacket++;
         if (waitedUs < stockSleepMs * 1000)
-            StockSleep(ms, PacketWaiting);            // make up stock's yield: a flood cannot spin the loop
+        {
+            if (++fastWakes >= 8)
+            {
+                fastWakes = 0;
+                StockSleep(ms, PacketWaiting);        // back off only under sustained floods
+            }
+        }
+        else
+            fastWakes = 0;
     }
+    else
+        fastWakes = 0;
 }
 
 // Replaces "push 1; call Sleep" at 0x4ebc5a: the 1 is still pushed; ebx is the main loop object.
@@ -547,9 +584,10 @@ bool Activate()
         return false;
     }
     FlushInstructionCache(GetCurrentProcess(), NULL, 0);
+    HMODULE self = NULL;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                       (LPCSTR)&IdleThunk, &self);
     printf("IdleWait loaded: the server waits for the next tick, send or packet instead of Sleep(1).\n");
-    if (*(DWORD*)ConsolePointer)
-        Evaluate("echo(\"IdleWait v1: on\");");
     return true;
 }
 
