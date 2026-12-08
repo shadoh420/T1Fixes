@@ -56,8 +56,11 @@ first of these:
 - the next packet that is due to a connected client;
 - the arrival of a packet.
 
-No wait is shorter than the stock `Sleep(1)`. The plugin measures how long it takes on the machine,
-so the loop never runs more often than on stock.
+A wait for work is never shorter than the stock `Sleep(1)`; the plugin measures how long that takes
+on the machine. An arriving packet ends a wait at once, and only every 8th early wake in a row also
+takes the stock `Sleep(1)`. So under a flood of packets the loop can run more often than on stock
+(under Wine, about 30 loops a second empty and up to about 380 at about 1,550 packets a second, with
+ticks still on time). Otherwise it never runs more often than on stock.
 
 While a client is connected, the server reads a 1 ms clock to decide when a packet is due. Stock
 1.11 reads `GetTickCount`, which moves in steps of about 16 ms, so a packet can leave up to one
@@ -104,7 +107,7 @@ scripted clients that move and fire. The packet gaps were recorded by one of the
 The median gap between packets to a bot was 100 ms in all runs. No console errors.
 
 Known limit: the wait does not track a connection's ping and resend timers. These can run up to
-one tick (32 ms) late. Their intervals are hundreds of milliseconds.
+one tick (32 ms) late. Their intervals are 3,000 ms (`VCProtocol::checkTimeout`).
 
 ## Server console: ConsolePoll.dll (1.11)
 
