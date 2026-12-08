@@ -26,11 +26,19 @@ static int g_vehicleSteps = 0;  // test builds: $SkiFix::vehicleSteps, active st
 static const DWORD ConsoleObject = 0x6e284c;
 static const int ConsoleInt = 2;
 
+// From v8 the hello carries this plugin's version and game (8, 140), and a SkiFix v10 server answers
+// remoteSkiFix(1, <its version>, <its game: 111, or 150 for a 1.50 host>). The script engine drops
+// arguments a function does not declare, so older servers ignore ours, and a server without a
+// version leaves $SkiFix::serverVersion at 0 (SkiFix v9 or older). Prediction still follows only
+// the first argument; nothing reads the version yet.
 static const char AcceptedEval[] =
-    "$SkiFix::active = 0; remoteEval(2048, SkiFixHello); onConnection(Accepted);";
+    "$SkiFix::active = 0; $SkiFix::serverVersion = 0; $SkiFix::serverGame = 0; "
+    "remoteEval(2048, SkiFixHello, 8, 140); onConnection(Accepted);";
 static const char RemoteDefinition[] =
-    "function remoteSkiFix(%server, %on) { if (%server != 2048) return; $SkiFix::active = (%on == 1); "
-    "echo(\"SkiFix140: server runs SkiFix, prediction matched: \" @ $SkiFix::active); }";
+    "function remoteSkiFix(%server, %on, %version, %game) { if (%server != 2048) return; $SkiFix::active = (%on == 1); "
+    "$SkiFix::serverVersion = %version + 0; $SkiFix::serverGame = %game + 0; "
+    "echo(\"SkiFix140: server runs SkiFix (version \" @ $SkiFix::serverVersion @ \", game \" @ $SkiFix::serverGame @ "
+    "\"), prediction matched: \" @ $SkiFix::active); }";
 
 // Resume addresses for the stubs (jmp dword ptr [x]).
 static DWORD SetPositionRetryResume = 0x52fcf4;   // the jl after the retry compare
@@ -406,7 +414,7 @@ static bool Patch() {
 // with a -host start, this crashed the game while it compiled the mission scripts.
 static void Install() {
     if (Verify() && ConsoleReady())
-        Evaluate(Patch() ? "echo(\"SkiFix140 v7 loaded (off until a SkiFix server enables it)\");"
+        Evaluate(Patch() ? "echo(\"SkiFix140 v8 loaded (off until a SkiFix server enables it)\");"
                          : "echo(\"SkiFix140: a patch write failed; nothing patched\");");
 }
 

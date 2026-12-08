@@ -40,7 +40,14 @@ On stock 1.11 under Wine, the 5,120-byte LT `mem.dll` loaded SkiFix v9. Its SHA-
 
 The plugin operates only on the stock 1.11 `Tribes.exe`. On a different file, it does not change the game.
 
-When the first player moves, `console.log` shows `SkiFix v9 active: players get 8 collision passes per tick`.
+When the first player moves, `console.log` shows `SkiFix v10 active: players get 8 collision passes per tick`.
+
+From v10, each client with a SkiFix plugin adds one line to `console.log` when it joins:
+
+- `SkiFix: client 2049 has a SkiFix client: game 140, version 8` is SkiFix140 v8 or later. A 1.50 client shows `game 150`.
+- `SkiFix: client 2049 has a SkiFix client without a version (SkiFix140 v7 or older)` is an older SkiFix140.
+
+A client without a SkiFix plugin adds no line. Match the number to the `CONNECT: 2049 ...` line for the player's name. The server logs the version only as a number, so a client cannot write other text to the log. Older clients and older servers ignore the new parts of the handshake.
 
 ## Server CPU: IdleWait.dll (1.11)
 
@@ -143,6 +150,8 @@ the last column.
 2. Put `SkiFix140.dll` in the `plugins\` folder of the client.
 
 After joining a server, let the map load and enter `echo($SkiFix::active);` in the 1.40 client console. With `SkiFix140.dll` loaded, `1` means the server enabled matching movement prediction. `0` means the client is still using stock prediction, as it does on a server without SkiFix.
+
+From SkiFix140 v8, `echo($SkiFix::serverVersion);` shows the server's SkiFix version: 10 or later, or 0 for SkiFix v9 and older. The same line in the console shows it when the server answers.
 
 ## Night sky stars: StarFix140.dll (1.40)
 
