@@ -174,9 +174,11 @@ struct Tick
     ObjectImage seen[64];
 };
 Tick tick;
+// Plugins activate before the server config turns on console.log, so the load line waits for the first player tick.
+bool announce = false;
+void Evaluate(const char*);
 #ifdef SKIFIX_TRACE
 int traceExtended, traceAdded;
-void Evaluate(const char*);
 #endif
 
 void RememberTriggers(const ImageVector* list, int first)
@@ -226,6 +228,7 @@ extern "C" void __cdecl AddTickTriggers(BYTE* self, const float* target, ImageVe
     const float endSpeed = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     const float speed = (startSpeed > endSpeed ? startSpeed : endSpeed) + TriggerReachMargin;
     const float reach = speed * dt;
+    if (announce) { announce = false; Evaluate("echo(\"SkiFix v9 active: players get 8 collision passes per tick\");"); }
     tick.self = self; tick.target = target; tick.list = list; tick.seenCount = 0;
     for (int i = 0; i < 3; i++) { tick.low[i] = p[i] - reach; tick.high[i] = p[i] + reach; }
     RememberTriggers(list, 0);                       // the native list's own triggers
@@ -662,7 +665,7 @@ public:
             *(DWORD*)ConsolePointer)
         {
             Evaluate(HelloDefinition);
-            Evaluate("echo(\"SkiFix v9: answering SkiFix140 clients\");");
+            announce = true;
         }
         else
             printf("SkiFix: console not ready; SkiFix140 clients will not be told to match.\n");
