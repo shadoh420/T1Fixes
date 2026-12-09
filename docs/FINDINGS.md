@@ -285,6 +285,9 @@ both builds, so these are not all final resting places).
 | Item collision masks | server `[0x6d1974]`, client `[0x6d1978]` (both `0x20c00086`); loaded in `Item::initResources` at `0x49e3f0` (also run for `Mine`) into `+0x200`; read in `SimMovement::getImageList` `0x52f7a0` at `0x52f7b5` (Item and Mine slot `0xd0`) |
 | Object type / net flags | type at `+0x50` (Item `0x200000` at `0x49df78`, Mine `0x4000000` at `0x4a061e`, Vehicle `0x20000000` at `0x4e59fd`); IsGhost = bit 1 of `+0x54` |
 | Rest contact | `processSurface`: `contact = true` at `0x52e183` (`+0x208`), surface normal z at `[esp+0x20]`; Item vtable `0x65addc` |
+| Terrain render state (Terrain2) | `[0x753d1c]`; lmaBuffer (9×9 of `{int r, g, b; float z}`) at `+0x5b60`; current block `+0x58b0` (block `+0xc` lightMap, `+0x10` dynamicLightMap, 4444); surface `+0x593c` |
+| Lit square lightmap (LightFix140) | `prepareLighting` `0x5755b0` (runs for squares with flag 4 at `[esi+0xe]`): `expandLightMap` `0x574b20` (lixel n → 17n), steps `lmExpandHorz` `0x5744e0` / `lmExpandVert` `0x5745c0` (cdecl row, col, shift; `(next - this) >> shift`), lights `0x5746a0`, `collapseLightMap` called at `0x575648` (floors to 4 bits), then surface `+0x44` download and `+0x3c` set |
+| Lightmap upload (OpenGL surface) | `+0x44` = `0x422380`; 16-bit bitmaps call `0x426fc0` at `0x4223b6`; create `0x426d40` → `0x426720` (internal format `GL_RGB5`, or `GL_RGB8` with `Use32BitTex` `[0x701aad]`; RGBA with `AlwaysRGBA` `[0x701aac]`); refresh `0x4269a0` (4444 → `(n << 4) \| 15` bytes, `glTexSubImage2D`) |
 
 ## 6. Test results
 

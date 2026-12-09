@@ -10,6 +10,7 @@
 BOOL APIENTRY SkiFix140_DllMain(HMODULE, DWORD, LPVOID);
 BOOL APIENTRY StarFix140_DllMain(HMODULE, DWORD, LPVOID);
 BOOL APIENTRY ItemFix140_DllMain(HMODULE, DWORD, LPVOID);
+BOOL APIENTRY LightFix140_DllMain(HMODULE, DWORD, LPVOID);
 BOOL APIENTRY HiResHud_DllMain(HMODULE, DWORD, LPVOID);
 BOOL APIENTRY DamageScale_DllMain(HMODULE, DWORD, LPVOID);
 BOOL APIENTRY HudKit_DllMain(HMODULE, DWORD, LPVOID);
@@ -18,6 +19,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     SkiFix140_DllMain(module, reason, reserved);
     StarFix140_DllMain(module, reason, reserved);
     ItemFix140_DllMain(module, reason, reserved);
+    LightFix140_DllMain(module, reason, reserved);
     HiResHud_DllMain(module, reason, reserved);
     DamageScale_DllMain(module, reason, reserved);
     HudKit_DllMain(module, reason, reserved);
