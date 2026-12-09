@@ -17,7 +17,7 @@
 //     the yaw correction. Their pitch comes from the animated arm node unless $pref::aimFromView is on.
 //   - The matrix is rebuilt from the advanced yaw: the rotation alone would only store the value, and the
 //     round's direction comes from the matrix. Before each advance the plugin rebuilds the matrix from the
-//     current yaw and compares; if they differ (a passenger riding a vehicle, say), it leaves that shot stock.
+//     current yaw and compares; if they differ, it leaves that shot stock.
 //
 // Prefs (read at most once a second):
 //   $pref::aimLagFix = 0;    stock aim (default 1)
