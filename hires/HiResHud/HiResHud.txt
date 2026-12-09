@@ -434,6 +434,7 @@ dirt.png 128 128
 display.png 128 32
 display2.png 128 64
 display3.png 256 128
+display5.png 64 128
 display6.png 128 64
 display_cammera.png 32 32
 display_comm.png 32 32
@@ -1609,6 +1610,7 @@ MDTTT.png 128 128
 MDTTT1.png 128 128
 metal_16b.png 16 64
 metal_32b.png 128 32
+metal_64b.png 128 64
 metal_ft.png 8 8
 metal_wt.png 128 128
 mgddd.png 128 128
@@ -1742,6 +1744,7 @@ palette.png 320 240
 panel1_vertical_broke1.png 32 64
 panel1_vertical_broke2.png 32 64
 panel_square_broke.png 64 64
+pannel2.png 128 64
 pannel3.png 128 32
 picon.png 64 32
 pipes.png 64 128
@@ -1826,6 +1829,7 @@ vehicle_train.png 350 97
 vehicle_train1.png 175 80
 vehicle_train2.png 175 80
 vent.png 32 16
+wall1.png 128 128
 warm_16b.png 16 16
 warm_32b.png 32 64
 warm_ft.png 32 32

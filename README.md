@@ -265,6 +265,40 @@ the ground, with and without HiResHud. The two gave the same image. Not tested: 
 terrain types (desert, ice, mars, mud, and so on) and terrain detail settings below the
 maximum.
 
+### Using an HD texture pack
+
+The plugins add no textures. They make the game show the HD textures you install at the
+stock size, with all their pixels. Everything happens in your own `Tribes.exe` as images
+load, so there is no server to set up and no extra step: it works on any server, also on a
+stock one.
+
+1. Install the pack as its own instructions say. Most packs replace the stock zips in
+   `base\` (`Entities.zip`, `*DML.zip`, `*World.zip`). Keep a copy of the zips it replaces.
+2. Put `T1Fixes140.dll` (or `HiResHud.dll` and `DamageScale.dll`) in `plugins\`.
+3. Put `HiResHud.txt` and `DamageScale.txt` in `plugins\` too. **Without them nothing
+   changes**: the lists give the stock size of each image, and the plugins change only
+   listed images.
+4. Join a server by host name (`localhost`, a DNS name). Connecting to a bare IP address
+   loads no plugins.
+
+To check, open the console after joining. `HiResHud: on, <n> stock sizes` means the list
+loaded, and each HD image the plugin changed has a line `HiResHud: <name> <size> shown as
+<stock size>`. `HiResHud: no plugins\HiResHud.txt, HD images off` means step 3 is missing.
+
+What each part of a pack needs:
+
+| Part of the pack | Zip | Needs |
+|---|---|---|
+| Interior textures | `*DML.zip` | HiResHud (2x, 4x, 8x... copies) |
+| HUD and GUI images | `Interface.zip` | HiResHud (exact 2x, 4x... copies) |
+| Shape skins | `Entities.zip` | Nothing to show them; DamageScale for the damage marks |
+| Terrain tiles | `*DML.zip` | Nothing |
+| Skies | `*World.zip` | No plugin changes them. Not tested |
+
+An image that is not a power of 2 times its stock size (for example an 11x11 crosshair for a
+9x9 one) is not changed and shows at its own size; the console says so. Two interior textures
+(`door`, `light`) are not in the list; see `hires/HiResHud/README.md`.
+
 ### HUD, GUI and interior images: HiResHud.dll
 
 The game draws a 2D image at the size of its bitmap, thus a 4x HUD image shows 4 times
