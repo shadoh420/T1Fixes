@@ -6,10 +6,10 @@
    and in each stock *DML.zip (interior textures).
    The HiResHud plugin reads it from plugins\\HiResHud.txt.
 
-HiResHud finds an image by its name only. Thus HiResHud.txt does not contain:
-- a name that is also in Entities.zip (the skins): DamageScale reads the real skin width;
-- a name that has a different size in a different stock zip: the plugin can make the
-  other image smaller.
+HiResHud finds an image by its name only, and the game keeps one bitmap for each name. Thus
+HiResHud.txt does not contain a name that has a different size in a different stock zip
+(door, light): the plugin can make the other image smaller. A skin name with the same size
+(display5, metal_64b, pannel2, wall1) is in the list; see the note in main().
 The script prints each name that it does not put in the list.
 
 Usage: python make_hr_lists.py <stock Tribes folder> <out folder>
@@ -70,8 +70,10 @@ def main():
             pass
     exclude = {k: 'two stock sizes: ' + ', '.join('%dx%d in %s' % (s[0], s[1], z) for s, z in v.items())
                for k, v in seen.items() if len(v) > 1}
-    for k in zip_sizes(os.path.join(base, 'Entities.zip')):
-        exclude.setdefault(os.path.splitext(k)[0], 'a skin name in Entities.zip')
+    # A skin name with the same stock size as the interior texture stays in the list: the game
+    # keeps one bitmap per name, and the stock size is right for both. The only harm of a listed
+    # skin is a damaged copy of the wrong width, and the four such names in stock (display5,
+    # metal_64b, pannel2, wall1) are on doors, elevators and pads, which have no damage skin.
     write_sizes(stock_root, ['Entities.zip'], os.path.join(out_dir, 'DamageScale.txt'))
     write_sizes(stock_root, ['Interface.zip'] + dml, os.path.join(out_dir, 'HiResHud.txt'), exclude)
 

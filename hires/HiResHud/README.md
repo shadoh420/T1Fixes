@@ -76,10 +76,16 @@ a `*DML.zip`. The plugin accepts the size of all 1121.
   plugin does not change them.
 - 16-bit images are not changed.
 - Not tested: images of `Shell.zip` (menus), fonts, terrain and sky.
-- The plugin finds an image by its name only. Thus `make_hr_lists.py` does not put a name
-  in the list if it is also a skin name, or if it has a different size in a different stock
-  zip. Now these 6 names are not in the list: `display5`, `door`, `light`, `metal_64b`,
-  `pannel2`, `wall1`. HD copies of these interior textures still show the wrong part.
+- The plugin finds an image by its name only, and the game keeps one bitmap for each name.
+  `make_hr_lists.py` leaves out a name that has a different size in a different stock zip:
+  `door` and `light`. HD copies of these two interior textures still show the wrong part.
+  No stock map places an interior that uses them; `savana.dml` names both but no interior
+  uses it, and the titan interiors that use `light` are on no stock map.
+- Four interior textures share their name and stock size with a skin: `display5`,
+  `metal_64b`, `pannel2`, `wall1`. They are in the list since 2026-12-09. The skins are on
+  doors, elevators and pads, which have no damage marks, so DamageScale is not affected.
+  On Raindance (`bunker4` uses `metal_64b`) the plugin changed `metal_64b` 512x256 to
+  128x64. Not checked by eye: an elevator or pad with the HD `metal_64b` skin.
 
 ## Build
 
