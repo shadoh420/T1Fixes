@@ -17,8 +17,8 @@ Prebuilt DLLs are on the [Releases](https://github.com/shadoh420/T1Fixes/release
 
 `T1Fixes140.dll` has all the 1.40 client plugins below: SkiFix140, StarFix140, ItemFix140,
 LightFix140, HiResHud, DamageScale and HudKit. Use it in place of the separate DLLs, not with them: a
-second copy of a plugin finds the code already changed. (ItemFix140 is in the DLL that
-`build.cmd` makes; the v1.7 release DLL does not have it.)
+second copy of a plugin finds the code already changed. (ItemFix140 and LightFix140 are in
+the DLL that `build.cmd` makes; the v1.7 release DLL does not have them.)
 
 1. Remove `SkiFix140.dll`, `StarFix140.dll`, `ItemFix140.dll`, `LightFix140.dll`,
    `HiResHud.dll`, `DamageScale.dll` and `HudKit.dll` from the `plugins\` folder of the
@@ -243,8 +243,8 @@ uploads that square's lightmap with 8 bits per channel.
 Tested on Desert_Of_Death at night with blaster, disc and chaingun shots, with the same camera
 before and after: the dark bands are gone in all 100 frames. With
 `$pref::OpenGL::Use32BitTex = "True";` a lit square matches the rest of the terrain. With the
-default 16-bit textures, the game stores the lightmap with 5 bits, so a lit square can still
-be up to 3% darker, with a faint green tint. Terrain without a light does not change. On a
+default 16-bit textures, the game stores the lightmap with 5 bits, so a lit square is still
+about 3% darker on average (up to 6%), with a faint green tint. Terrain without a light does not change. On a
 day map (LuckySeven) the stock bands are faint, and they are gone too.
 
 The plugin works only with the AfterHope 1.41 `Tribes.exe` (MD5 `941a5ddb...`). With a
