@@ -144,6 +144,59 @@ the last column.
 | Stock loop: 5 clients | 26.4% | 16.6% | |
 | Stock loop: 7 clients | 36.1% | 25.2% | |
 
+## Server aim: AimLag.dll (1.11)
+
+A stock 1.11 server fires a player's shot along the aim the player had two moves (64 ms) earlier.
+It handles the fire key of a move before it applies the turn of that move and of the one before.
+A flick that ends on the fire key sends the round down the old aim. A held chaingun lags the same
+way. Bots are left alone.
+
+AimLag uses the fix of the 1.50 rebuild. When a player fires, and while the fire key is held, the
+server turns the player's aim by the two waiting moves, lets the weapon fire, and then puts every
+value back. Movement and what other players see do not change; only the direction of the round
+does. Only the server needs the plugin.
+
+- Disc, blaster, plasma and laser aim along the view, so they get the full yaw and pitch correction.
+- Chaingun, grenade launcher and mortar get the yaw correction. Their pitch comes from the player's
+  animated arm. With `$pref::aimFromView = 1;` it comes from the view instead, as it already does
+  for bots. This changes where those rounds go, so it is off by default.
+- Before each correction the plugin rebuilds the player's matrix from the current turn. If that
+  does not match the matrix the player has, the shot stays stock.
+
+1. Make sure the server has a compatible `mem.dll` plugin loader (see SkiFix above).
+2. Put `AimLag.dll` in the `plugins\` folder of the server.
+3. Add `$PluginLoader::AimLag = True;` to `plugins\scripts\PluginLoader.cs`.
+
+Settings (read once a second, so you can change them while the server runs):
+
+| Setting | Effect |
+|---|---|
+| `$pref::aimLagFix = 0;` | Stock aim. |
+| `$pref::aimFromView = 1;` | Chaingun, grenade launcher and mortar pitch with the view. |
+| `$pref::aimLagDiag = 1;` | Show each correction in the console: `[AIMLAG] client <id> fix corrected=<deg> (queued yaw=<deg> pitch=<deg>)`, and `burst` for a held weapon. |
+
+The fix is on if `$pref::aimLagFix` is not set. Do not use it with `ForcePlayerSim.dll`, which
+delays every shot instead: if that plugin has already hooked the game, AimLag does not load; if it
+hooks the game later, AimLag leaves every shot stock. Before it changes anything, the plugin checks every byte of the
+game that it uses. If one is different, it does not load.
+
+Results on a loopback stock 1.11 server with SkiFix, and a scripted client that flicks 50 degrees
+and fires, pitches 20 degrees and fires, and holds the chaingun while it turns. The client printed
+its own aim as it pressed fire; the server logged the yaw and pitch each disc round left along.
+
+| Disc round | Stock | AimLag |
+|---|---|---|
+| Fire as the 50-degree flick ends (2 rounds) | 50 and 38 degrees behind the client's aim | Within 0.1 degree of the client's aim |
+| Fire 64 or 128 ms after the flick (4 rounds) | On the client's aim | On the client's aim |
+| Fire as a 20-degree pitch flick ends | 15 degrees below the client's aim | Within 0.1 degree |
+
+| Other checks | Result |
+|---|---|
+| Round direction against the corrected yaw | The same (the matrix turns with the yaw) |
+| Chaingun held while turning at about 1 rad/s | Each move corrected by the two waiting moves (up to 4.6 degrees) |
+| Shots left stock by the matrix check (on foot) | 0 |
+| Chaingun at a steady pitch, `$pref::aimFromView` 0 and 1 | Same pitch (the arm follows the view when the pitch does not change) |
+
 ## Client: SkiFix140.dll (1.40)
 
 1. Make sure the `rasadhlp.dll` plugin loader is installed next to the client's `Tribes.exe`. On Windows 8 or later, this loader also needs the `AutodialDLL` registry fix.
