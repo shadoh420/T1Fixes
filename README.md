@@ -16,13 +16,13 @@ Prebuilt DLLs are on the [Releases](https://github.com/shadoh420/T1Fixes/release
 ## Client, all in one: T1Fixes140.dll (1.40)
 
 `T1Fixes140.dll` has all the 1.40 client plugins below: SkiFix140, StarFix140, ItemFix140,
-HiResHud, DamageScale and HudKit. Use it in place of the separate DLLs, not with them: a
+LightFix140, HiResHud, DamageScale and HudKit. Use it in place of the separate DLLs, not with them: a
 second copy of a plugin finds the code already changed. (ItemFix140 is in the DLL that
 `build.cmd` makes; the v1.7 release DLL does not have it.)
 
-1. Remove `SkiFix140.dll`, `StarFix140.dll`, `ItemFix140.dll`, `HiResHud.dll`,
-   `DamageScale.dll` and `HudKit.dll` from the `plugins\` folder of the client, if they are
-   there.
+1. Remove `SkiFix140.dll`, `StarFix140.dll`, `ItemFix140.dll`, `LightFix140.dll`,
+   `HiResHud.dll`, `DamageScale.dll` and `HudKit.dll` from the `plugins\` folder of the
+   client, if they are there.
 2. Put `T1Fixes140.dll` in the `plugins\` folder.
 3. For high resolution textures, also put `HiResHud.txt` and `DamageScale.txt` there. Without
    them, HiResHud and DamageScale change nothing.
@@ -223,6 +223,29 @@ terrain, buildings, the player, the weapon or the HUD.
 
 As on stock 1.11, there are no stars below the camera's horizon. If the terrain in front of
 you is lower than your eyes, the sky between the horizon and the hills stays black.
+
+The plugin works only with the AfterHope 1.41 `Tribes.exe` (MD5 `941a5ddb...`). With a
+different exe it does nothing.
+
+## Dark patches next to projectile lights: LightFix140.dll (1.40)
+
+On night maps, a blaster bolt, a disc or an explosion near the ground makes dark bands and
+blocks on the terrain next to its glow. They have square edges, and they flicker as the
+projectile moves. For each terrain square a light touches, 1.40 builds a new lightmap from
+the map's lightmap, and it rounds down twice on the way, to 4 bits per channel. At night one
+step of 4 bits is a quarter or more of the light. LightFix140 rounds to the nearest value and
+uploads that square's lightmap with 8 bits per channel.
+
+1. Put `LightFix140.dll` in the `plugins\` folder of the client.
+2. When the first light touches the terrain, the console shows
+   `LightFix140 loaded: lit terrain squares keep their lightmap precision`.
+
+Tested on Desert_Of_Death at night with blaster, disc and chaingun shots, with the same camera
+before and after: the dark bands are gone in all 100 frames. With
+`$pref::OpenGL::Use32BitTex = "True";` a lit square matches the rest of the terrain. With the
+default 16-bit textures, the game stores the lightmap with 5 bits, so a lit square can still
+be up to 3% darker, with a faint green tint. Terrain without a light does not change. On a
+day map (LuckySeven) the stock bands are faint, and they are gone too.
 
 The plugin works only with the AfterHope 1.41 `Tribes.exe` (MD5 `941a5ddb...`). With a
 different exe it does nothing.

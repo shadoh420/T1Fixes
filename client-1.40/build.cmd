@@ -1,5 +1,5 @@
 @echo off
-rem Builds SkiFix140.dll, StarFix140.dll, ItemFix140.dll and T1Fixes140.dll (32-bit, static CRT)
+rem Builds SkiFix140.dll, StarFix140.dll, ItemFix140.dll, LightFix140.dll and T1Fixes140.dll (32-bit, static CRT)
 rem with the newest installed Visual Studio C++ tools.
 setlocal EnableDelayedExpansion
 set "VS="
@@ -19,8 +19,11 @@ echo Built %~dp0StarFix140.dll
 cl /nologo /O2 /MT /W4 /EHsc /LD ItemFix140.cpp /link /OUT:ItemFix140.dll || exit /b 1
 del /q ItemFix140.obj ItemFix140.exp ItemFix140.lib 2>nul
 echo Built %~dp0ItemFix140.dll
+cl /nologo /O2 /MT /W4 /EHsc /LD LightFix140.cpp /link /OUT:LightFix140.dll || exit /b 1
+del /q LightFix140.obj LightFix140.exp LightFix140.lib 2>nul
+echo Built %~dp0LightFix140.dll
 
-rem T1Fixes140.dll: SkiFix140, StarFix140, ItemFix140, HiResHud, DamageScale and HudKit in one DLL.
+rem T1Fixes140.dll: SkiFix140, StarFix140, ItemFix140, LightFix140, HiResHud, DamageScale and HudKit in one DLL.
 rem Each plugin's source is compiled unchanged, with its DllMain renamed.
 set "HK=..\hud\plugin\HudKit"
 set "CF=/nologo /O2 /MT /EHsc /c"
@@ -29,6 +32,7 @@ mkdir obj
 cl %CF% /W4 /DDllMain=SkiFix140_DllMain SkiFix140.cpp /Foobj\SkiFix140.obj || exit /b 1
 cl %CF% /W4 /DDllMain=StarFix140_DllMain StarFix140.cpp /Foobj\StarFix140.obj || exit /b 1
 cl %CF% /W4 /DDllMain=ItemFix140_DllMain ItemFix140.cpp /Foobj\ItemFix140.obj || exit /b 1
+cl %CF% /W4 /DDllMain=LightFix140_DllMain LightFix140.cpp /Foobj\LightFix140.obj || exit /b 1
 cl %CF% /DDllMain=HiResHud_DllMain ..\hires\HiResHud\HiResHud.cpp /Foobj\HiResHud.obj || exit /b 1
 cl %CF% /DDllMain=DamageScale_DllMain ..\hires\DamageScale\DamageScale.cpp /Foobj\DamageScale.obj || exit /b 1
 cl %CF% /I%HK% /DDllMain=HudKit_DllMain %HK%\dllmain.cpp /Foobj\HudKit_dllmain.obj || exit /b 1
