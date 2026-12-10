@@ -17,8 +17,8 @@ Prebuilt DLLs are on the [Releases](https://github.com/shadoh420/T1Fixes/release
 
 `T1Fixes140.dll` has all the 1.40 client plugins below: SkiFix140, StarFix140, ItemFix140,
 LightFix140, HiResHud, DamageScale and HudKit. Use it in place of the separate DLLs, not with them: a
-second copy of a plugin finds the code already changed. (ItemFix140 and LightFix140 are in
-the DLL that `build.cmd` makes; the v1.7 release DLL does not have them.)
+second copy of a plugin finds the code already changed. (Release DLLs before v1.13 do not
+have ItemFix140 or LightFix140.)
 
 1. Remove `SkiFix140.dll`, `StarFix140.dll`, `ItemFix140.dll`, `LightFix140.dll`,
    `HiResHud.dll`, `DamageScale.dll` and `HudKit.dll` from the `plugins\` folder of the
