@@ -3,11 +3,10 @@
 Bug fixes for Starsiege: Tribes 1, as plugins.
 
 - **Server plugins** are for the stock **1.11** dedicated server.
-- **Client plugins** are for the **1.40** client. StarFix140, LightFix140, ItemFix140, HiResHud
-  and DamageScale are for the AfterHope 1.41 `Tribes.exe` (MD5 `941a5ddb...`).
+- **Client plugins** are for the **1.40/1.41** client.
 
-The fix plugins check the game's code before they change anything. On a different `Tribes.exe`
-they change nothing.
+The fix plugins check the game's code, not its version number, before they change anything. On a
+`Tribes.exe` with different code they change nothing.
 
 Prebuilt DLLs are on the [Releases](https://github.com/shadoh420/T1Fixes/releases) page.
 
@@ -180,7 +179,7 @@ Typed keys can show up to 100 ms late. Output does not change.
 
 ---
 
-# Client (1.40)
+# Client (1.40/1.41)
 
 ## Install
 
