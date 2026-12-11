@@ -398,3 +398,132 @@ Still open:
   results as v1.5, and so did a real client with v6 on the v9 server (48/48 grabs, 1 of 18 ski
   paths stopped).
 - The order in which solids are tested can still differ from stock on the server (section 2).
+
+## 8. IdleWait, ConsolePoll and AimLag tests
+
+### IdleWait
+
+How the wait works: a wait for work is never shorter than the stock `Sleep(1)`; the plugin
+measures how long that takes on the machine. An arriving packet ends a wait at once, and only
+every 8th early wake in a row also takes the stock `Sleep(1)`. So under a flood of packets the
+loop can run more often than on stock (under Wine, about 30 loops a second empty and up to about
+380 at about 1,550 packets a second, with ticks still on time). Otherwise it never runs more
+often than on stock. On Windows the stock loop runs about 64 times a second; under Wine,
+`Sleep(1)` returns after 1-3 ms. Before it changes anything, the plugin checks every byte of the
+game that it uses. If one is different, it does not load.
+
+Results on stock 1.11 with SkiFix and one other plugin. On the cloud VM, each test was stock, then
+IdleWait, then stock again. In the stock runs, IdleWait was loaded with `$pref::serverIdleWait = 0;`. "Bots" are
+scripted clients that move and fire. The packet gaps were recorded by one of the bots.
+
+| Test | Stock | IdleWait |
+|---|---|---|
+| Wine 11, 2-vCPU cloud VM, empty: CPU (one vCPU) | 21.4%, 21.6% | 5.4% |
+| Same VM, 2 bots: CPU | 22.1%, 24.0% | 7.5% |
+| Same VM, 2 bots: context switches per second | 8,138, 8,184 | 2,312 |
+| Same VM, 2 bots: average tick late | 6.4, 6.1 ms | 5.9 ms |
+| Same VM, 2 bots: maximum packet late | 79, 72 ms | 178 ms (one 10 s window; the other four 39-80 ms) |
+| Same VM, 2 bots: packets to a bot 150 ms or more apart (one minute) | 26, 25 | 14 |
+| Same VM, 2 bots: longest gap between packets to a bot | 181, 170 ms | 201 ms |
+| Same VM, two more plugins, 5 connected clients that only walk: CPU | 22.2%, 22.2% | 11.6% |
+| Same, plus 2 bots: CPU | 29.6%, 28.0% | 20.6% |
+| Same, plus 2 bots: average tick late | 7.3, 7.5 ms | 6.1 ms |
+| Same, plus 2 bots: packets to a bot 150 ms or more apart (one minute) | 34, 33 | 20 |
+| Same, plus 2 bots: longest gap between packets to a bot | 389, 201 ms | 370 ms |
+| Windows 10, empty: loops per second | 64 | 31 |
+| Windows 10, 4 bots: loops per second | 64 | 51 |
+| Windows 10, 4 bots: average / maximum packet late | 9.6 / 41 ms | 9.1 / 13 ms |
+| Windows 10, 12 bots: loops per second | 64 | 64 |
+
+The median gap between packets to a bot was 100 ms in all runs. No console errors.
+
+### ConsolePoll
+
+Results on the same Wine 11 cloud VM as IdleWait, with 5 connected clients that only walk, then 2
+bots more. CPU is the whole server, as a share of one vCPU. The console runs in every case except
+the last column.
+
+| Test | Console on | ConsolePoll | `$WinConsoleEnabled = false;` |
+|---|---|---|---|
+| With IdleWait: 5 clients | 10.3%, 10.3% | 8.7% | 8.4% |
+| With IdleWait: 7 clients | 22.0%, 18.7% | 17.1% | 12.1% |
+| Stock loop: 5 clients | 26.4% | 16.6% | |
+| Stock loop: 7 clients | 36.1% | 25.2% | |
+
+### AimLag
+
+How it works: stock 1.11 handles the fire key of a move before it applies the turn of that move
+and of the one before. When a player fires, and while the fire key is held, AimLag turns the
+player's aim by the two waiting moves, lets the weapon fire, and then puts every value back.
+Before each correction the plugin rebuilds the player's matrix from the current turn. If that
+does not match the matrix the player has, the shot stays stock. Before it changes anything, the
+plugin checks every byte of the game that it uses. If one is different, it does not load.
+
+Results on a loopback stock 1.11 server with SkiFix, and a scripted client that flicks 50 degrees
+and fires, pitches 20 degrees and fires, and holds the chaingun while it turns. The client printed
+its own aim as it pressed fire; the server logged the yaw and pitch each disc round left along.
+
+| Disc round | Stock | AimLag |
+|---|---|---|
+| Fire as the 50-degree flick ends (2 rounds) | 50 and 38 degrees behind the client's aim | Within 0.1 degree of the client's aim |
+| Fire 64 or 128 ms after the flick (4 rounds) | On the client's aim | On the client's aim |
+| Fire as a 20-degree pitch flick ends | 15 degrees below the client's aim | Within 0.1 degree |
+
+| Other checks | Result |
+|---|---|
+| Round direction against the corrected yaw | The same (the matrix turns with the yaw) |
+| Chaingun held while turning at about 1 rad/s | Each move corrected by the two waiting moves (up to 4.6 degrees) |
+| Shots left stock by the matrix check (on foot) | 0 |
+| Chaingun at a steady pitch, `$pref::aimFromView` 0 and 1 | Same pitch (the arm follows the view when the pitch does not change) |
+
+## 9. StarFix140 and LightFix140
+
+**StarFix140.** 1.40 draws every star at depth 1.0, and the sky behind the stars already holds a
+smaller depth (about 0.9994-0.9997 in third person, 0.9988-0.9995 in first person), so every star
+fails the depth test. Tested on StarFallLT in first and third person: stars over the whole sky,
+and none over the terrain, buildings, the player, the weapon or the HUD.
+
+**LightFix140.** For each terrain square a light touches, 1.40 builds a new lightmap from the
+map's lightmap, and it rounds down twice on the way, to 4 bits per channel. At night one step of
+4 bits is a quarter or more of the light. LightFix140 rounds to the nearest value and uploads that
+square's lightmap with 8 bits per channel. With the default 16-bit textures, the game stores the
+lightmap with 5 bits, which is why a lit square is still slightly darker there.
+
+## 10. SkiFix history and more tests
+
+**Under Wine.** On stock DangerousCrossing under Wine, we tested v1.6 with 16 passes at each of 70,
+100 and 130 m/s. The server registered 38 of 48 flag touches with SkiFix off and 48 of 48 with it
+on. On 18 ski paths selected for the sudden-stop bug, 16 had a sudden stop with SkiFix off and 0
+with it on.
+
+**Vehicles.** Vehicle tests covered the Scout. We ran 300 unpiloted Scout trials and checked client
+prediction with a 1.40 client piloting a Scout on 30 paths. These trials did not rate player feel.
+See section 7.
+
+**Server changes by release:**
+
+- v1.3 and earlier: the fallback could move a fast player without a collision test. In our tests it
+  moved the player forward up to 1.3 m; a jump backward through a wall was also possible. Later
+  releases run the fallback with the player at rest, then give the speed back.
+- v1.5: the immediate bounce update also covers grenades and mines. (Before, a client with
+  SkiFix140 showed a grenade fly on through a player while the server's grenade stopped there. In
+  our test the client's grenade got up to 3.0 m past the player before it was corrected; with v1.5,
+  up to 1.8 m.)
+- v1.5: if one of its writes fails, the plugin undoes the earlier ones before it declines to load.
+- v1.6: vehicles keep the stock 3 collision passes.
+- v1.6: the full-tick touch of flags, items and station triggers also covers a tick in which the
+  player bounces off something and changes direction or speeds up.
+- v1.6: the update ordering for moving items also covers grenades and mines: in our test the client
+  first showed a grenade thrown behind it 0.9 m into its flight, not 6.5 m.
+- All releases: on a busy server, the updates of a moving item go before most other updates. (On
+  stock, the updates of a flag behind the player had to wait.)
+
+**Client changes by release:**
+
+- v1.2 and earlier used 9 passes and the escape pass.
+- v1.5: the plugin checks every address it reads and writes before it changes anything, and undoes
+  its changes if a write fails. On a different `Tribes.exe` it does nothing.
+- v1.6: the removal of player collision also covers copies the client received before the server
+  answered (before, only copies created afterwards lost player collision).
+- v1.6: as on the server, an item on the client stops only on a surface that can hold it.
+- v1.6: vehicles keep the stock 1.40 collision passes, as they keep the stock 3 on the server.
