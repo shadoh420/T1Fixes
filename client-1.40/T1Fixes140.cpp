@@ -1,4 +1,4 @@
-// T1Fixes140: all the 1.40 client plugins of T1Fixes in one DLL (AfterHope 1.41 exe).
+// T1Fixes140: all the 1.40 client plugins of T1Fixes in one DLL (1.40/1.41 client).
 //
 // build.cmd compiles each plugin's own source with its DllMain renamed (/DDllMain=<name>),
 // and this DllMain calls them in turn. Each plugin keeps its own checks: on a different exe,

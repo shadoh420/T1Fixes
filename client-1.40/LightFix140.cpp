@@ -1,5 +1,5 @@
-// LightFix140: dark patches on the terrain next to projectile lights in the Tribes 1.40 client
-// (AfterHope 1.41 exe, MD5 941a5ddb).
+// LightFix140: dark patches on the terrain next to projectile lights in the Tribes 1.40/1.41
+// client.
 //
 // 1.40 draws the terrain with the Terrain2 renderer (terrRender.cpp in the engine source). A
 // square that no light touches uses the block's 4-bit static lightmap, and OpenGL blends it

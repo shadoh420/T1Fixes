@@ -271,6 +271,12 @@ both builds, so these are not all final resting places).
 
 ### 1.40 client (`Tribes.exe`, 3,031,040 bytes)
 
+Read from the exe with MD5 `941a5ddb...`, whose version string is "1.41". A 3,031,040-byte exe
+whose version string is "1.40" differs from it in 579 bytes: the version string, one import
+name (`ScriptGL.dll` / `Joystick`) and code at `0x4012b5`-`0x4013c8`, `0x4015f8`-`0x401725`,
+`0x4506f0`-`0x4506f2` and `0x52bc64`-`0x52bc71`. No client plugin checks or patches those
+addresses, so the plugins see the same code in both.
+
 | What | Address / offset |
 |---|---|
 | Retry count store | `0x52eb7c` (`mov [esi+0x204], 3`; TribesXT patches `0x52eb82`) |

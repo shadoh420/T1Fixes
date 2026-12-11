@@ -1,5 +1,5 @@
 // ItemFix140: stops a crash of the script commands getItemCount and getItemType in the
-// 1.40 client (AfterHope 1.41 exe). Drop ItemFix140.dll into plugins\ (rasadhlp autoPluginLoader).
+// 1.40/1.41 client. Drop ItemFix140.dll into plugins\ (rasadhlp autoPluginLoader).
 //
 // The two commands find an item by its name in getItemDescriptionType (0x489990). That
 // function loops over the item datablocks (group 5) and reads the name (+0x20) of each.
