@@ -26,8 +26,8 @@ stock.
 2. Keep shape skins off the hrfix list (`$mj::hr` lines). Shapes do not need the stock
    size. A listed skin gives a damaged copy with the wrong width.
 
-The plugin checks the game's code, not its version number. On a `Tribes.exe` with different
-code it does nothing.
+It works on both the 1.40 and the 1.41 exe (tested in the game on each). The plugin checks the
+game's code, not its version number. On a `Tribes.exe` with different code it does nothing.
 
 ## Build
 

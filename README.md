@@ -3,7 +3,9 @@
 Bug fixes for Starsiege: Tribes 1, as plugins.
 
 - **Server plugins** are for the stock **1.11** dedicated server.
-- **Client plugins** are for the **1.40/1.41** client.
+- **Client plugins** work on both the **1.40** and the **1.41** client. Both exes were tested in
+  the game, and every client plugin loaded on each.
+  ([Details](docs/FINDINGS.md#140-client-tribesexe-3031040-bytes))
 
 The fix plugins check the game's code, not its version number, before they change anything. On a
 `Tribes.exe` with different code they change nothing.
