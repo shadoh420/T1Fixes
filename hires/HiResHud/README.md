@@ -41,8 +41,8 @@ Put `HiResHud.dll` and `HiResHud.txt` in the `plugins` folder.
 Do not put shape skins (`Entities.zip` images) in `HiResHud.txt`. DamageScale reads the
 real skin width.
 
-The plugin works only with the AfterHope 1.41 `Tribes.exe` (MD5 `941a5ddb...`). With a
-different exe it writes "not the expected Tribes.exe; off" in the console and does nothing.
+It works on both the 1.40 and the 1.41 exe (tested in the game on each). The plugin checks the
+game's code, not its version number. On a `Tribes.exe` with different code it writes "not the expected Tribes.exe; off" in the console and does nothing.
 
 ## Test results
 

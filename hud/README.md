@@ -1,6 +1,6 @@
 # HUD games and HudKit
 
-HUD games and a HUD plugin for Tribes 1.40. The paths in this file start at the `hud` folder.
+HUD games and a HUD plugin for Tribes 1.40/1.41. The paths in this file start at the `hud` folder.
 
 | Item | What it is | Needs the plugin |
 |---|---|---|
@@ -46,7 +46,8 @@ You can move a game on the screen: drag it, the same as a stock HUD. Tribes keep
 2. Close Tribes.
 3. Put `HudKit.dll` in the `plugins` folder of your Tribes folder.
 
-HudKit is for Tribes 1.40 only. It uses fixed addresses in the 1.40 exe.
+HudKit is for the Tribes 1.40/1.41 client (tested in the game on both). It uses fixed addresses
+in that exe.
 
 ## HudKit functions
 

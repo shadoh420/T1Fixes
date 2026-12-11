@@ -271,6 +271,23 @@ both builds, so these are not all final resting places).
 
 ### 1.40 client (`Tribes.exe`, 3,031,040 bytes)
 
+Read from the exe with MD5 `941a5ddb...`, whose version string is "1.41". A 3,031,040-byte exe
+whose version string is "1.40" differs from it in 579 bytes: the version string, one import
+name (`ScriptGL.dll` / `Joystick`) and code at `0x4012b5`-`0x4013c8`, `0x4015f8`-`0x401725`,
+`0x4506f0`-`0x4506f2` and `0x52bc64`-`0x52bc71`. Both have the PE time stamp `0x4a969da6`: one
+build, binary-patched. The "1.41" exe loads `ScriptGL.dll` at `0x52bc64` (in the `Joystick`
+string's place) and has two rewritten checksum console functions at `0x4012b0` and `0x401690`;
+the "1.40" exe starts the function at `0x4506f0` with `ret`. None of the 202 game addresses in the
+client plugin and HudKit sources is inside those ranges or less than 64 bytes before one, so the
+plugins see the same code in both.
+
+In the game (2026-12-10): both exes from one install, with the v1.13 `T1Fixes140.dll`, joined a
+private stock 1.11 server on localhost. Both logged `HiResHud: on, 1995 stock sizes` and `SkiFix140
+v8 loaded (off until a SkiFix server enables it)`, and `HudKit::getVersion()` returned `0.2`. Read
+from the running process, both had the ItemFix140 (`0x489990`), DamageScale (`0x4d1580`) and
+LightFix140 (`0x5744e0`, `0x5745c0`) jumps in place and StarFix140's render slot (`0x65fc08`)
+pointing into the DLL.
+
 | What | Address / offset |
 |---|---|
 | Retry count store | `0x52eb7c` (`mov [esi+0x204], 3`; TribesXT patches `0x52eb82`) |

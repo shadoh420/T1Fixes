@@ -26,8 +26,8 @@ stock.
 2. Keep shape skins off the hrfix list (`$mj::hr` lines). Shapes do not need the stock
    size. A listed skin gives a damaged copy with the wrong width.
 
-The plugin works only with the AfterHope 1.41 `Tribes.exe` (MD5 `941a5ddb...`). With a
-different exe it does nothing.
+It works on both the 1.40 and the 1.41 exe (tested in the game on each). The plugin checks the
+game's code, not its version number. On a `Tribes.exe` with different code it does nothing.
 
 ## Build
 

@@ -14,7 +14,7 @@
 // Keep shape skins OFF the hrfix list: shapes do not need the stock size, and a listed
 // skin gives a damage copy with the wrong width.
 //
-// Engine addresses (AfterHope 1.41 Tribes.exe, the "stock" exe of the installs):
+// Engine addresses (1.40/1.41 Tribes.exe):
 //   0x4d1580  the stamp function (__thiscall, this = ShapeBase, arg = the damage copy)
 //   0x726530  the file name of the base skin; 0x4d27d0 sets it before the call
 //   0x4343a0  DataBlockManager::lookupDataBlock(id, type) (__thiscall)

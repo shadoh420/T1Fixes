@@ -30,7 +30,7 @@
 //     The game uses it for bitmaps that it changes, not for image files.
 //   - An image that is not a power of 2 times larger is not changed (a console line tells).
 //
-// Engine addresses (AfterHope 1.41 Tribes.exe):
+// Engine addresses (1.40/1.41 Tribes.exe):
 //   0x415fd0  ResourceManager::load(name, flag) (__thiscall, ret 8). Returns the resource
 //             object; +0x14 is the loaded object (the bitmap for an image).
 //   0x426ba0  make the texture (__thiscall, 3 arguments). Called at 0x421336, 0x4218b8,

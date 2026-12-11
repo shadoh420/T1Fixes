@@ -1,4 +1,4 @@
-// StarFix140: stars on night maps in the Tribes 1.40 client (AfterHope 1.41 exe, MD5 941a5ddb).
+// StarFix140: stars on night maps in the Tribes 1.40/1.41 client.
 //
 // StarField::render (0x4dcb30) draws every star at depth 1.0 (fld1 at 0x4dd126 and 0x4dd156)
 // with the depth test of the moment. Above the horizon the depth buffer is not 1.0: something
