@@ -274,8 +274,12 @@ both builds, so these are not all final resting places).
 Read from the exe with MD5 `941a5ddb...`, whose version string is "1.41". A 3,031,040-byte exe
 whose version string is "1.40" differs from it in 579 bytes: the version string, one import
 name (`ScriptGL.dll` / `Joystick`) and code at `0x4012b5`-`0x4013c8`, `0x4015f8`-`0x401725`,
-`0x4506f0`-`0x4506f2` and `0x52bc64`-`0x52bc71`. No client plugin checks or patches those
-addresses, so the plugins see the same code in both.
+`0x4506f0`-`0x4506f2` and `0x52bc64`-`0x52bc71`. Both have the PE time stamp `0x4a969da6`: one
+build, binary-patched. The "1.41" exe loads `ScriptGL.dll` at `0x52bc64` (in the `Joystick`
+string's place) and has two rewritten checksum console functions at `0x4012b0` and `0x401690`;
+the "1.40" exe starts the function at `0x4506f0` with `ret`. None of the 202 game addresses in the
+client plugin and HudKit sources is inside those ranges or less than 64 bytes before one, so the
+plugins see the same code in both. Not yet run in the game on the "1.40" exe.
 
 | What | Address / offset |
 |---|---|
