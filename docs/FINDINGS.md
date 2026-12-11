@@ -279,7 +279,14 @@ build, binary-patched. The "1.41" exe loads `ScriptGL.dll` at `0x52bc64` (in the
 string's place) and has two rewritten checksum console functions at `0x4012b0` and `0x401690`;
 the "1.40" exe starts the function at `0x4506f0` with `ret`. None of the 202 game addresses in the
 client plugin and HudKit sources is inside those ranges or less than 64 bytes before one, so the
-plugins see the same code in both. Not yet run in the game on the "1.40" exe.
+plugins see the same code in both.
+
+In the game (2026-12-10): both exes from one install, with the v1.13 `T1Fixes140.dll`, joined a
+private stock 1.11 server on localhost. Both logged `HiResHud: on, 1995 stock sizes` and `SkiFix140
+v8 loaded (off until a SkiFix server enables it)`, and `HudKit::getVersion()` returned `0.2`. Read
+from the running process, both had the ItemFix140 (`0x489990`), DamageScale (`0x4d1580`) and
+LightFix140 (`0x5744e0`, `0x5745c0`) jumps in place and StarFix140's render slot (`0x65fc08`)
+pointing into the DLL.
 
 | What | Address / offset |
 |---|---|
